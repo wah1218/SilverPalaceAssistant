@@ -1,0 +1,23 @@
+# 各對手的規則，名稱照遊戲畫面。數字給模擬、估價和核對用；實際打牌一律以畫面讀到的為準。
+#
+#   clues    起始線索（一般是 5，紅薔薇 +10）        hand 手牌上限    slots 知情者上限
+#   deck     standard 標準 52 張、no_face 沒有 J Q K、moon_feather 月牙和羽毛各 26 張
+#   interest 有沒有利息（每 5 則得 1 則，最多 5 則）
+#   spare_play、spare_discard  剩餘出牌、棄牌每次給幾則線索
+#   tiers    這位對手的第幾關，對應 stages.yaml 目標分表的哪個難度。I、II 遊戲看過，III 還沒打過，是推測
+#   checked  開局數值在遊戲裡核對過才是 true；false 的不會自動換過去打
+#   rule     選對手頁上的角色條件原文（src: 遊戲）
+
+紅薔薇: {order: 1, checked: true, src: 遊戲, clues: 15, hand: 8, slots: 5, plays: 4, discards: 4, deck: standard, interest: true, spare_play: 1, spare_discard: 0, tiers: [1, 2, 3, 4, 5, 6, 7, 8],
+  rule: "開局時，額外獲得10則祕密線索"}
+阿芙: {order: 2, checked: true, src: 遊戲, clues: 5, hand: 8, slots: 6, plays: 3, discards: 4, deck: standard, interest: true, spare_play: 1, spare_discard: 0, tiers: [6, 7, 8],
+  rule: "可收買知情者的數量上限+1，每回合出牌次數-1"}
+勞倫: {order: 3, checked: true, src: 遊戲, clues: 5, hand: 8, slots: 5, plays: 4, discards: 4, deck: no_face, interest: true, spare_play: 1, spare_discard: 0, tiers: [6, 7, 8],
+  rule: "開局時，牌組中沒有人物傳聞"}
+# 邊沁：剩餘出牌會算兩次（一般關卡就有的 1 則，加上角色條件的 1 則），剩餘棄牌算一次。2026-12-23 兩局 24 次過關都對得上
+邊沁: {order: 4, checked: true, src: 遊戲, clues: 5, hand: 8, slots: 5, plays: 4, discards: 4, deck: standard, interest: false, spare_play: 2, spare_discard: 1, tiers: [6, 7, 8],
+  rule: "回合結束時，根據剩餘出牌與棄牌次數，獲得對應數量的祕密線索，不再獲得額外線索"}
+爾閣: {order: 5, checked: true, src: 遊戲, clues: 5, hand: 10, slots: 4, plays: 4, discards: 4, deck: standard, interest: true, spare_play: 1, spare_discard: 0, tiers: [6, 7, 8],
+  rule: "手牌上限+2，可收買知情者的數量上限-1"}
+庫拉蒂: {order: 6, checked: true, src: 遊戲, clues: 5, hand: 8, slots: 5, plays: 4, discards: 4, deck: moon_feather, interest: true, spare_play: 1, spare_discard: 0, tiers: [6, 7, 8],
+  rule: "開局時，牌組中有26張月亮牌和26張羽毛牌"}

@@ -1,0 +1,13 @@
+# 預設值。平常用介面上的設定，不用改這裡
+games: 1
+floor: 20
+stop_low: true
+claim: true
+shares: 0
+roam: true
+lose_stop: 3
+difficulty: 0
+rival: 紅薔薇
+mark_seals: false
+net: true
+endless: false

@@ -1,0 +1,166 @@
+# 紅藤秘弈的規則和卡片資料。遊戲畫面看過的以畫面為準；程式打牌時價格和印章效果一律讀畫面，這裡只當參考。
+#
+# 知情者欄位：
+#   price  基礎價格，不含附魔    rarity 稀有度    text 效果說明（src 是「遊戲」的就是畫面原文）
+#   src    來源：遊戲（畫面看過）、多來源（公開資料一致，還沒在遊戲確認）、單一來源、不知道
+#   doubt  有疑問的原因。有這一欄的卡，算出來的分數會標「不確定」
+#   card   每張計分牌觸發一次的效果      hand  整手牌觸發一次的效果      grow  打出這手時先成長，再套用累積值
+#   stack  累積值怎麼用：chips 加傳聞、mult 加可信度、xmult 乘 (1 + 累積值)      start 一買來就有的累積值
+#   grow_ok 當手的成長會算進這一手，實機核對過
+#   end    過關時成長：value 加多少，discards_min 剩餘棄牌至少幾次，plays_used 用了幾次出牌
+#   event  出牌以外的事讓它成長：seal 用印章、destroy 摧毀牌、destroy_face 摧毀人物牌、discard_face 棄人物牌、add 牌組加牌、chance 契機觸發
+#   rule   改變規則
+# 效果寫法：{do: chips|mult|xmult|retrigger, value: 數字, if: {條件}, per: 乘上什麼數量}
+
+hands:        # 牌型：Lv1 傳聞, Lv1 可信度, 每級加傳聞, 每級加可信度。順序就是大小，前面的優先
+  族中秘聞: [100, 10, 40, 5]
+  四家族: [80, 8, 40, 4]
+  三二互證: [60, 6, 25, 3]
+  同族: [50, 6, 15, 3]
+  連環: [40, 4, 30, 3]
+  三方: [40, 3, 20, 2]
+  雙發: [40, 2, 20, 2]
+  成對: [30, 2, 15, 2]
+  散證: [10, 1, 10, 2]
+
+lagers:       # 拉格 -> 升級的牌型，價格都是 3
+  孤獨拉格: 散證
+  琥珀拉格: 成對
+  雙料拉格: 雙發
+  三花拉格: 三方
+  五月拉格: 連環
+  同心拉格: 同族
+  煙熏拉格: 三二互證
+  四彩拉格: 四家族
+  完美拉格: 族中秘聞
+
+marks:        # 牌上的印記，一張牌最多一個
+  劫奪: {do: chips, value: 30}
+  重嘯: {do: mult, value: 4}
+  形變: {}                        # 當作任何花色
+  混沌: {do: chips, value: 50}    # 沒有點數和花色，一定計分
+  挾持: {}                        # 回合結束還在手上 +3 線索
+  蟄伏: {}                        # 留在手上時可信度 x1.5
+  獻身: {do: xmult, value: 2}     # 打出時 25% 被摧毀
+  契機: {doubt: 20% 機率 +20 可信度、7% 機率得 20 則線索，算分時沒有計入}
+  升格: {do: xmult, value: 1.5, doubt: 只有一份公開資料提到；遊戲裡的升格印章加的是劫奪印記，沒看過叫升格的印記}
+
+enchants:     # 附魔，牌和知情者都可能有
+  恐懼: {do: chips, value: 50}
+  狡猾: {do: mult, value: 10}
+  愉悅: {do: xmult, value: 1.5}
+  狂熱: {}                        # 知情者格 +1
+  宿命: {}                        # 不能賣
+
+seals:        # 火漆印章
+  溢流: {price: 4, src: 遊戲, text: "祕密線索數量加倍，最高20"}
+  趨光: {price: 2, src: 遊戲, text: "將最多3張選定傳聞轉換為月牙花色"}
+  結晶: {price: 2, src: 遊戲, text: "將最多3張選定傳聞轉換為雪花花色"}
+  振翅: {price: 2, src: 遊戲, text: "將最多3張選定傳聞轉換為羽毛花色"}
+  生息: {price: 2, src: 遊戲, text: "將最多3張選定傳聞轉換為薔薇花色"}
+  升格: {price: 3, src: 遊戲, text: "為2張選定傳聞增加劫奪印記（劫奪印記：+30傳聞）"}
+  賦權: {price: 3, src: 遊戲, text: "為2張選定傳聞增加重嘯印記（重嘯印記：+4可信度）"}
+  鍊金: {price: 3, src: 遊戲, text: "為1張選定傳聞增加形變印記（形變印記：可被視作任意花色）"}
+  衰變: {price: 3, src: 遊戲, text: "摧毀最多2張選定傳聞"}
+  嬗變: {price: 3, src: 遊戲, text: "為1張選定傳聞增加混沌印記（混沌印記：+50傳聞，無點數無花色）"}
+  枷鎖: {price: 3, src: 遊戲, text: "為1張選定傳聞增加挾持印記（挾持印記：回合結束時，此傳聞還在手牌之中，獲得3則祕密線索）"}
+  熄跡: {price: 3, src: 遊戲, text: "為1張選定傳聞增加蟄伏印記（蟄伏印記：此傳聞留在手牌中時，×1.5可信度）"}
+  獻禮: {price: 3, src: 遊戲, text: "為1張選定傳聞增加獻身印記（獻身印記：×2可信度，此傳聞被打出時有25%機率被摧毀）"}
+  機遇: {price: 3, src: 遊戲, text: "為1張選定傳聞增加契機印記（契機印記：20%機率+20可信度；7%機率獲得20則祕密線索）"}
+  威懾: {price: 5, src: 遊戲, text: "為1張選定傳聞增加恐懼效果（恐懼：+50傳聞）"}
+  矯飾: {price: 6, src: 遊戲, text: "為1張選定傳聞增加狡猾效果（狡猾：+10可信度）"}
+  取悅: {price: 7, src: 遊戲, text: "為1張選定傳聞增加愉悅效果（愉悅：×1.5可信度）"}
+
+informants:
+  # ---- 看花色、點數 ----
+  金月之冠: {price: 5, src: 遊戲, rarity: 普通, text: "月牙花色傳聞計分時+3可信度", card: [{do: mult, value: 3, if: {suit: M}}]}
+  長風之冠: {price: 5, src: 遊戲, rarity: 普通, text: "羽毛花色傳聞計分時+3可信度", card: [{do: mult, value: 3, if: {suit: F}}]}
+  霜雪之冠: {price: 5, src: 遊戲, rarity: 普通, text: "雪花花色傳聞計分時+3可信度", card: [{do: mult, value: 3, if: {suit: S}}]}
+  血薔之冠: {price: 5, src: 遊戲, rarity: 普通, text: "薔薇花色傳聞計分時+3可信度", card: [{do: mult, value: 3, if: {suit: R}}]}
+  奇巧之冠: {price: 4, src: 遊戲, rarity: 普通, text: "奇數傳聞（A、9、7、5、3）計分時+31傳聞", card: [{do: chips, value: 31, if: {odd: true}}]}
+  偶合之冠: {price: 4, src: 遊戲, rarity: 普通, text: "偶數傳聞（10、8、6、4、2）計分時+4可信度", card: [{do: mult, value: 4, if: {even: true}}]}
+  奇數至上: {price: 8, src: 遊戲, rarity: 罕見, text: "計分時，打出的奇數傳聞（A、9、7、5、3）將額外觸發1次", card: [{do: retrigger, value: 1, if: {odd: true}}]}
+  偶數至上: {price: 6, src: 遊戲, rarity: 罕見, text: "計分時，打出的偶數傳聞（10、8、6、4、2）將額外觸發1次", card: [{do: retrigger, value: 1, if: {even: true}}]}
+  上流階層: {price: 4, src: 遊戲, rarity: 普通, text: "計分時，人物傳聞+30傳聞", card: [{do: chips, value: 30, if: {face: true}}]}
+  首秀: {price: 5, src: 遊戲, rarity: 普通, text: "計分時，人物傳聞+6可信度", card: [{do: mult, value: 6, if: {face: true}}]}
+  安可: {price: 6, src: 遊戲, rarity: 稀有, text: "計分時，人物傳聞將額外觸發1次", card: [{do: retrigger, value: 1, if: {face: true}}]}
+  加冕: {price: 8, src: 遊戲, rarity: 至高, text: "計分時，K與Q×2可信度", card: [{do: xmult, value: 2, if: {ranks: [12, 13]}}]}
+  儲君之冠:
+    price: 5
+    src: 遊戲
+    rarity: 普通
+    text: "計分時，每有1張未強化的傳聞+3傳聞+2可信度"       # 輪到這位時才一次加，重複觸發不多算
+    hand: [{do: chips, value: 3, per: plain_scored}, {do: mult, value: 2, per: plain_scored}]
+
+  # ---- 看牌型 ----
+  雙子之冠: {price: 3, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含成對類型則+8可信度", hand: [{do: mult, value: 8, if: {has: 成對}}]}
+  孿生之冠: {price: 3, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含成對類型則+50傳聞", hand: [{do: chips, value: 50, if: {has: 成對}}]}
+  鏡中之冠: {price: 5, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含雙發類型則+10可信度", hand: [{do: mult, value: 10, if: {has: 雙發}}]}
+  默契之冠: {price: 4, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含雙發類型則+60傳聞", hand: [{do: chips, value: 60, if: {has: 雙發}}]}
+  眾者之冠: {price: 4, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含三方類型則+12可信度", hand: [{do: mult, value: 12, if: {has: 三方}}]}
+  三位之冠: {price: 4, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含三方類型則+80傳聞", hand: [{do: chips, value: 80, if: {has: 三方}}]}
+  流淌之冠: {price: 4, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含連環類型則+12可信度", hand: [{do: mult, value: 12, if: {has: 連環}}]}
+  承繼之冠: {price: 4, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含連環類型則+60傳聞", hand: [{do: chips, value: 60, if: {has: 連環}}]}
+  同樂之冠: {price: 4, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含同族類型則+10可信度", hand: [{do: mult, value: 10, if: {has: 同族}}]}
+  血親之冠: {price: 4, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含同族類型則+60傳聞", hand: [{do: chips, value: 60, if: {has: 同族}}]}
+  親與愛: {price: 8, src: 遊戲, rarity: 稀有, text: "若打出的傳聞包含同族類型，則給予×2可信度", hand: [{do: xmult, value: 2, if: {has: 同族}}]}
+  順與從: {price: 8, src: 遊戲, rarity: 稀有, text: "若打出的傳聞包含連環類型則×3可信度", hand: [{do: xmult, value: 3, if: {has: 連環}}]}
+
+  # ---- 看計分張數、剩餘次數、等級、持有數 ----
+  二進之冠: {price: 4, src: 遊戲, rarity: 普通, text: "若打出的傳聞只有2張參與計分+15可信度", hand: [{do: mult, value: 15, if: {scoring: 2}}]}
+  穩定結構: {price: 6, src: 遊戲, rarity: 罕見, text: "計分時，若剛好僅有2張傳聞不參與計分，則這名知情者獲得+10可信度。目前可信度 +0", doubt: 畫面寫「獲得+10、目前可信度+0」，和會累積的雙射之冠同一種寫法；四份公開資料都寫成單次 +10。先照單次算, hand: [{do: mult, value: 10, if: {unscored: 2}}]}
+  相衝突集: {price: 3, src: 遊戲, rarity: 普通, text: "若打出的可計分傳聞不少於2張且點數各不相同則+60傳聞", hand: [{do: chips, value: 60, if: {distinct: true}}]}        # 公開資料叫互斥集，效果和價格相同
+  棄子之冠: {price: 3, src: 遊戲, rarity: 普通, text: "計分時，每有1張不計分的傳聞+20傳聞", hand: [{do: chips, value: 20, per: unscored}]}
+  窮途之冠: {price: 5, src: 遊戲, rarity: 普通, text: "剩餘棄牌次數≥2時+15可信度", hand: [{do: mult, value: 15, if: {discards_min: 2}}]}
+  最後一戰: {price: 6, src: 遊戲, rarity: 罕見, text: "每回合的最後一次出牌×3可信度", hand: [{do: xmult, value: 3, if: {last_play: true}}]}
+  同謀: {price: 4, src: 遊戲, rarity: 普通, text: "每有1名知情者，這名知情者便獲得+3可信度。目前可信度 +0", hand: [{do: mult, value: 3, per: informants}]}
+  高等教育: {price: 5, src: 遊戲, rarity: 罕見, text: "打出的傳聞類型每有1級，這名知情者便獲得+15傳聞", hand: [{do: chips, value: 15, per: hand_level}]}
+  公信之冠: {price: 6, src: 遊戲, rarity: 罕見, text: "將目前傳聞類型等級總和×2增加至可信度。目前可信度+N（商店裡還沒買時顯示+0）", hand: [{do: mult, value: 2, per: level_total}]}        # 9 種牌型的 1 級也算，全部 1 級就是 +18（實機兩手核對過）
+  混沌之冠: {price: 6, src: 遊戲, rarity: 罕見, text: "牌組中每有1張混沌印記傳聞+25傳聞。目前傳聞 +0", hand: [{do: chips, value: 25, per: deck_chaos}]}
+  全成就者: {price: 8, src: 遊戲, rarity: 稀有, text: "初始完整牌組中每有一種不同的印記傳聞類型，這名知情者便獲得×0.3可信度。目前可信度 x1", hand: [{do: xmult, value: 0.3, per: deck_mark_kinds}]}
+  蟄伏者: {price: 7, src: 遊戲, rarity: 罕見, text: "牌組中每有2張印記傳聞×0.15可信度。目前可信度 x1", hand: [{do: xmult, value: 0.15, per: deck_mark_pairs}]}
+
+  # ---- 會成長：打出時先加再算 ----
+  飽和集: {price: 5, src: 遊戲, rarity: 普通, text: "若打出的5張傳聞均參與計分，則獲得+4可信度。目前可信度 +0", stack: mult, grow_ok: true, grow: {value: 4, if: {scoring: 5}}}
+  雙射之冠: {price: 5, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含成對類型，則這名知情者獲得+8可信度。目前可信度 +0", stack: mult, grow_ok: true, grow: {value: 8, if: {has: 成對}}}
+  孤行之冠: {price: 8, src: 遊戲, rarity: 稀有, text: "每打出1張未被計分的傳聞，這名知情者便獲得+4可信度。目前可信度 +5", stack: mult, start: 5, grow_ok: true, grow: {value: 4, per: unscored}}
+  節律之冠: {price: 5, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含連環類型，則這名知情者獲得+15傳聞。目前傳聞 +0", stack: chips, grow: {value: 15, if: {has: 連環}}}
+  籠絡: {price: 5, src: 遊戲, rarity: 普通, text: "若打出的傳聞包含連環類型且有3張相同族色的傳聞，則這名知情者獲得+50傳聞。目前傳聞 +50", stack: chips, start: 50, grow_ok: true, grow: {value: 50, if: {has: 連環, same_suit: 3}}}
+  吞噬之冠: {price: 7, src: 遊戲, text: "計分時，每打出1張印記傳聞，移除該傳聞的印記效果，這名知情者獲得×0.1可信度", doubt: 還沒解鎖（內幕交換 10000 古董幣）；沒確認印記是不是先失效再計分, rule: {devour: true}, stack: xmult, grow: {value: 0.1, per: marked_played}}
+  強盜: {price: 6, src: 遊戲, rarity: 罕見, text: "每摧毀一張傳聞，這名知情者便獲得+20傳聞。目前傳聞 +0", stack: chips, event: {destroy: 20}}
+  背叛者: {price: 6, src: 遊戲, rarity: 罕見, text: "每棄掉1張人物傳聞，這名知情者便獲得+5傳聞。目前傳聞 +0", stack: chips, event: {discard_face: 5}}
+  苦修: {price: 8, src: 遊戲, rarity: 至高, text: "回合結束時，若剩餘棄牌次數≥3次，這名知情者獲得×0.3可信度。目前可信度 x1", stack: xmult, end: {value: 0.3, discards_min: 3}}
+  火漆收藏家: {price: 6, src: 遊戲, rarity: 罕見, text: "每使用1枚火漆印章，這名知情者便獲得×0.1可信度。目前可信度 x1", stack: xmult, event: {seal: 0.1}}             # 在商店用掉的溢流也算（實機）
+  博愛: {price: 7, src: 遊戲, rarity: 罕見, text: "每向牌組中增加1張傳聞，這名知情者便獲得×0.2可信度；目前可信度x1", stack: xmult, event: {add: 0.2}}
+  奸細: {price: 8, src: 遊戲, rarity: 至高, text: "每摧毀一張人物傳聞，該知情者便獲得×0.3可信度。目前可信度 x1", stack: xmult, event: {destroy_face: 0.3}}
+  兩面派: {price: 5, src: 遊戲, text: "若1次出牌即獲得勝利，這名知情者獲得×0.1可信度；否則，獲得3則祕密線索", doubt: 還沒解鎖（內幕交換 10000 古董幣）, stack: xmult, end: {value: 0.1, plays_used: 1}}
+  節儉: {price: 5, src: 遊戲, rarity: 普通, text: "每有1次剩餘棄牌次數，這名知情者便獲得+25傳聞。目前傳聞 +0", doubt: 原文像是隨剩餘棄牌次數即時變動，還沒實測計分, hand: [{do: chips, value: 25, per: discards}]}
+
+  # ---- 改變規則 ----
+  輻射: {price: 3, src: 遊戲, rarity: 普通, text: "每張打出的傳聞都會被計分", rule: {all_score: true}}
+  寬容: {price: 7, src: 遊戲, rarity: 罕見, text: "同族類型和連環類型可以由4張傳聞組成", rule: {four_cards: true}}
+  跳躍: {price: 7, src: 遊戲, rarity: 罕見, text: "連環類型可以相隔一個點數組成", rule: {leap: true}}
+  同盟: {price: 7, src: 遊戲, rarity: 罕見, text: "月牙和薔薇視為同一花色，雪花和羽毛視為同一花色。", rule: {allied: true}}
+  群像: {price: 5, src: 遊戲, rarity: 稀有, text: "所有傳聞均視為人物傳聞", rule: {all_face: true}}
+  挑剔: {price: 4, src: 遊戲, rarity: 普通, text: "棄牌次數+1", rule: {discards: 1}}
+  特權: {price: 4, src: 遊戲, rarity: 普通, text: "手牌上限+1", rule: {hand_size: 1}}
+  交易: {price: 6, src: 遊戲, text: "手牌上限-1，棄牌次數+3", doubt: 還沒解鎖（內幕交換 10000 古董幣）；商店價格兩份資料不同（6 和 7）, rule: {hand_size: -1, discards: 3}}
+  守財奴: {price: 6, src: 遊戲, rarity: 罕見, text: "手牌上限+2、每回合出牌次數-1", rule: {hand_size: 2, plays: -1}}
+
+  # ---- 不影響這一手的分數 ----
+  偏愛之冠: {price: 7, src: 遊戲, rarity: 罕見, text: "每打出4次雙發類型傳聞，便提升1次雙發類型等級", doubt: 沒確認第 4 次是先升級還是先算分}
+  獨角之冠: {price: 8, src: 遊戲, rarity: 稀有, text: "若打出散證類型，則為計分傳聞添加隨機印記效果（不覆蓋目前已存在印記）", doubt: 沒確認加上的印記當手算不算}
+  銜尾之冠: {price: 4, src: 遊戲, rarity: 普通, text: "本回合內，每累積打出2張印記傳聞剩餘棄牌次數+1"}
+  初衷之冠: {price: 5, src: 遊戲, text: "若連續打出散證類型傳聞，便獲得5則祕密線索", doubt: 還沒解鎖（內幕交換 10000 古董幣）}
+  平民史觀: {price: 5, src: 遊戲, rarity: 普通, text: "若在一次棄牌中捨棄2張以上的印記傳聞，獲得5則祕密線索"}
+  白銀生長: {price: 6, src: 遊戲, rarity: 普通, text: "回合結束時獲得4則祕密線索。"}
+
+  # ---- 機率、升級 ----
+  幸運之冠: {price: 5, src: 遊戲, rarity: 罕見, text: "有25%機率提升打出的傳聞類型等級", rule: {lucky: 0.25}}        # 先升級、再用新等級計分；升的級會留著（實機兩手核對過）
+  投機者: {price: 6, src: 遊戲, rarity: 罕見, text: "每成功觸發1次契機印記，這名知情者便獲得×0.2可信度。目前可信度 x1", stack: xmult, event: {chance: 0.2}, doubt: 看不到契機有沒有觸發，累積值要靠商店裡的說明校正}
+
+  # ---- 2026-12-23 補上 ----
+  刺客: {price: 6, src: 遊戲, rarity: 罕見, text: "目前牌組每比完整牌組少1張+10可信度", doubt: 沒買過；「完整牌組」是不是開局那副還沒確認, hand: [{do: mult, value: 10, per: deck_short}]}
+  混沌召喚: {price: 6, src: 遊戲, rarity: 罕見, text: "回合開始時，增加1張混沌印記傳聞到牌組中", doubt: 沒買過，加進去的牌會不會留到下一回合還沒確認, rule: {chaos_each_round: 1}}
+  職業酒客: {price: 6, src: 遊戲, rarity: 罕見, text: "本局每飲用過1瓶拉格汽水，回合結束時便獲得1則祕密線索；目前祕密線索+0"}
+  好事之徒: {price: 0, src: 遊戲, text: "每在桌邊服務中更換一次商品，這名知情者便獲得+20傳聞、×0.1可信度", doubt: 還沒解鎖（內幕交換 10000 古董幣）；商店價格不明；計分照說明寫，沒有實機分數可核對, stack: reroll, event: {reroll: 1}}

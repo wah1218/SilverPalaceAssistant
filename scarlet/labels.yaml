@@ -1,0 +1,72 @@
+# 範本位置（1920x1080 座標）。shot 是 scarlet\shots 底下的截圖，box 是要裁的範圍，roi 是之後搜尋的範圍。
+# 重做範本：python sc_make_templates.py
+templates:
+  # ---- 頁面標記（不能點） ----
+  page_affairs: {shot: nav_affairs.png, box: [110, 64, 210, 94], roi: [80, 45, 280, 110]}
+  page_map: {shot: nav_map.png, box: [1420, 46, 1542, 80], roi: [1360, 25, 1640, 100]}
+  page_rivals: {shot: nav_rivals.png, box: [110, 52, 208, 80], roi: [80, 40, 280, 95]}
+  page_stages: {shot: nav_stages.png, box: [110, 66, 208, 94], roi: [80, 45, 280, 110]}
+  prompt_table: {shot: nav_prompt.png, box: [1014, 550, 1144, 578], roi: [900, 460, 1500, 700]}   # 「F｜紅藤祕弈」的圖示和文字
+  key_f: {shot: nav_prompt.png, box: [931, 550, 960, 579], roi: [850, 460, 1100, 700]}
+  rival_1: {shot: nav_rivals.png, box: [284, 366, 448, 420], roi: [250, 340, 520, 450]}        # 目前對手是紅薔薇
+  map_h: {shot: nav_table.png, box: [324, 42, 348, 67], roi: [300, 25, 370, 85]}         # 小地圖旁邊固定的 H、J 按鍵圖示
+  map_j: {shot: nav_table.png, box: [80, 186, 104, 210], roi: [60, 170, 125, 230]}
+  # ---- 可以點 ----
+  city_affairs: {shot: nav_city.png, box: [914, 389, 1008, 417], roi: [840, 340, 1080, 470]}
+  go_scarlet: {shot: nav_affairs.png, box: [702, 764, 874, 806], roi: [560, 730, 1500, 840]}
+  fast_travel: {shot: nav_map.png, box: [1540, 968, 1694, 1010], roi: [1400, 940, 1840, 1040]}
+  challenge: {shot: nav_rivals.png, box: [1630, 926, 1730, 970], roi: [1500, 900, 1860, 980]}
+  stage_start: {shot: nav_stages.png, box: [1590, 966, 1744, 1012], roi: [1450, 940, 1890, 1040]}
+  # ---- 牌局裡的頁面標記 ----
+  tb_table: {shot: t_hand1.png, box: [330, 885, 376, 911], roi: [300, 865, 400, 930]}               # 左下「點數」
+  tb_shop: {shot: t_shop1.png, box: [434, 232, 586, 270], roi: [410, 215, 640, 285]}                # 「桌邊服務」
+  tb_continue: {shot: t_win.png, box: [884, 958, 1037, 983], roi: [840, 935, 1080, 1005]}           # 「點選空白處繼續」
+  tb_win: {shot: t_win.png, box: [372, 503, 524, 543], roi: [340, 480, 560, 560]}                   # 「競祕成功」
+  tb_round: {shot: t_round.png, box: [374, 503, 526, 543], roi: [340, 480, 560, 560]}               # 「回合開始」
+  tb_final: {shot: t_final.png, box: [893, 184, 1026, 218], roi: [840, 160, 1080, 240]}             # 整局結束的「競祕成功」
+  tb_play: {shot: t_sel1.png, box: [1190, 678, 1230, 705], roi: [1120, 655, 1330, 725]}             # 「出牌」亮著
+  tb_discard: {shot: t_sel1.png, box: [641, 678, 682, 705], roi: [590, 655, 800, 725]}              # 「棄牌」亮著
+  tb_next: {shot: t_shop1.png, box: [1159, 954, 1249, 983], roi: [1080, 930, 1330, 1005]}           # 「下一回合」
+  tb_reroll: {shot: t_shop1.png, box: [725, 954, 771, 983], roi: [660, 930, 850, 1005]}             # 「更換」
+  tb_buy: {shot: t_shop1.png, box: [873, 466, 911, 489], roi: [780, 440, 1500, 730]}                # 「購買」
+  tb_reset: {shot: t_hand1.png, box: [331, 800, 374, 825], roi: [290, 780, 420, 845]}               # 「重置」
+  # ---- 領獎頁 ----
+  rw_claim: {shot: r_reward.png, box: [1168, 976, 1260, 1003], roi: [1100, 955, 1330, 1025]}        # 「領取獎勵」
+  rw_skip: {shot: r_reward.png, box: [682, 976, 730, 1003], roi: [600, 955, 810, 1025]}             # 「跳過」
+  rw_minus: {shot: r_reward.png, box: [774, 502, 818, 548], roi: [740, 470, 850, 580]}              # 份數「－」
+  rw_exit: {shot: r_done.png, box: [683, 976, 730, 1003], roi: [600, 955, 810, 1025]}               # 領完後的「退出」
+  rw_again: {shot: r_done.png, box: [1168, 976, 1260, 1003], roi: [1100, 955, 1330, 1025]}          # 領完後的「重新挑戰」
+  tb_goon: {shot: t_final.png, box: [884, 990, 1036, 1016], roi: [820, 965, 1100, 1040]}            # 整局結束的「點選空白處繼續」
+  tb_settle: {shot: t_choice.png, box: [677, 957, 722, 984], roi: [600, 935, 800, 1005]}            # 打贏後二選一的「結算」
+  tb_endless: {shot: t_choice.png, box: [1176, 957, 1266, 984], roi: [1110, 935, 1330, 1005]}       # 「紅藤盡頭」，只用來認畫面，不點
+  tb_speed1: {shot: v_speed2.png, box: [193, 50, 221, 68], roi: [180, 40, 235, 80]}                 # 倍速 1.0x
+  tb_speed2: {shot: v_speed.png, box: [193, 50, 221, 68], roi: [180, 40, 235, 80]}                  # 倍速 2.0x
+  tb_use: {shot: s_pick.png, box: [1591, 394, 1629, 414], roi: [1560, 375, 1665, 520]}               # 印章的「使用」亮著
+  tb_sell: {shot: s_inf.png, box: [494, 267, 532, 289], roi: [450, 245, 560, 580]}                   # 知情者的「出售」
+  tb_ok: {shot: s_chosen.png, box: [1187, 975, 1232, 1002], roi: [1110, 955, 1320, 1025]}            # 蓋印章的「確定」亮著
+  rv_roam: {shot: r_rivals.png, box: [118, 863, 194, 884], roi: [90, 845, 260, 905]}                 # 選對手頁左下「紅藤漫遊」
+  page_roam: {shot: r_roam1.png, box: [110, 68, 208, 92], roi: [80, 55, 280, 105]}                   # 漫遊頁左上的標題
+  rm_got: {shot: r_got.png, box: [908, 218, 1012, 253], roi: [860, 195, 1060, 275]}                  # 「已獲得」
+  rm_close: {shot: r_got.png, box: [872, 980, 1048, 1004], roi: [830, 960, 1090, 1025]}              # 「點按空白區域關閉」
+  # ---- 選對手和難度（2026-12-23 的截圖；diff 是右邊「難度」後面的數字，row 是左邊清單） ----
+  rival_2: {shot: d_rival2.jpg, box: [284, 366, 384, 420], roi: [250, 340, 520, 450]}
+  rival_3: {shot: d_rival3.jpg, box: [284, 366, 384, 420], roi: [250, 340, 520, 450]}
+  rival_4: {shot: d_rival4.jpg, box: [284, 366, 384, 420], roi: [250, 340, 520, 450]}
+  rival_5: {shot: d_rival5.jpg, box: [284, 366, 396, 420], roi: [250, 340, 520, 450]}
+  rival_6: {shot: d_rival6.jpg, box: [284, 366, 448, 420], roi: [250, 340, 520, 450]}
+  diff_1: {shot: d_tier1.jpg, box: [1494, 146, 1530, 170], roi: [1484, 135, 1550, 180]}
+  diff_2: {shot: d_tier2.jpg, box: [1494, 146, 1530, 170], roi: [1484, 135, 1550, 180]}
+  diff_3: {shot: d_tier3.jpg, box: [1494, 146, 1530, 170], roi: [1484, 135, 1550, 180]}
+  diff_4: {shot: d_tier4.jpg, box: [1494, 146, 1530, 170], roi: [1484, 135, 1550, 180]}
+  diff_5: {shot: d_tier5.jpg, box: [1494, 146, 1530, 170], roi: [1484, 135, 1550, 180]}
+  diff_6: {shot: d_tier6.jpg, box: [1494, 146, 1530, 170], roi: [1484, 135, 1550, 180]}
+  diff_7: {shot: d_tier7.jpg, box: [1494, 146, 1530, 170], roi: [1484, 135, 1550, 180]}
+  diff_8: {shot: d_tier8.jpg, box: [1494, 146, 1530, 170], roi: [1484, 135, 1550, 180]}
+  row_1: {shot: d_tier4.jpg, box: [144, 159, 186, 201], roi: [118, 139, 212, 221]}
+  row_2: {shot: d_tier4.jpg, box: [144, 270, 186, 312], roi: [118, 250, 212, 332]}
+  row_3: {shot: d_tier4.jpg, box: [144, 380, 186, 422], roi: [118, 360, 212, 442]}
+  row_4: {shot: d_tier3.jpg, box: [144, 490, 186, 532], roi: [118, 470, 212, 552]}
+  row_5: {shot: d_tier4.jpg, box: [144, 601, 186, 643], roi: [118, 581, 212, 663]}
+  row_6: {shot: d_tier4.jpg, box: [144, 711, 186, 753], roi: [118, 691, 212, 773]}
+  row_7: {shot: d_tier4.jpg, box: [144, 822, 186, 864], roi: [118, 802, 212, 884]}
+  row_8: {shot: d_tier4.jpg, box: [144, 932, 186, 974], roi: [118, 912, 212, 994]}
