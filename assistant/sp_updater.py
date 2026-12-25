@@ -2,7 +2,7 @@
 import threading
 
 from gui import row
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, QPoint, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit
 
@@ -18,8 +18,18 @@ def size_text(n):
     return f"{n / 1048576:.1f} MB" if n >= 104858 else f"{max(1, round(n / 1024))} KB"
 
 
+def newer(version, now):
+    try:
+        return sp_update.number(version) > sp_update.number(now)
+    except (ValueError, sp_update.UpdateError):
+        return False
+
+
 def names(items):
     return "、".join(f"{sp_update.PARTS[i['part']]} {i['version']}" for i in items)
+
+
+NO_NOTES = {"app": "・小修正，用法和設定都不變", "brain": "・更新紅藤秘弈出牌和買牌用的打法資料，用法和設定都不變"}      # 發佈時沒寫說明才會看到
 
 
 class Updater(QObject):
@@ -39,6 +49,41 @@ class Updater(QObject):
         self.fetched.connect(self.on_fetched)
         app.done.connect(self.on_feature_done)
 
+    # ---- 左下角的小提示 ----
+    def known(self):
+        """上次查到、現在還沒裝的新版本 {"app": 版本}。沒設定更新來源、剛退回的版本都不算。"""
+        c, now = self.app.cfg, sp_update.installed()
+        if not c["update_from"]:
+            return {}
+        return {p: c["update_known"][p] for p in sp_update.PARTS if p in now and p in c["update_known"]
+                and newer(c["update_known"][p], now[p]["version"]) and c["update_skip"].get(p) != c["update_known"][p]}
+
+    def hint(self):
+        """小提示的字；沒有新版本就是空字串。"""
+        k = self.known()
+        return f"有新版 {k['app']}" if "app" in k else f"有新版紅藤打法 {k['brain']}" if k else ""
+
+    def learn(self, items):
+        """記住查到了什麼，提示跟著出現或消失。"""
+        self.app.remember("update_known", {i["part"]: i["version"] for i in items})
+        self.app.side.show_hint()
+
+    def later(self):
+        """之後再說：這一版不再跳視窗，改由左下角提醒。"""
+        self.app.remember("update_later", {i["part"]: i["version"] for i in self.items})
+        self.close()
+
+    def visit(self):
+        """點了小提示：到「版本與更新」那一區，那裡的按鈕按下去就會問要不要更新。"""
+        if self.app.cfg["page"] != "settings":
+            self.app.open_page("settings")
+
+        def go():
+            area = self.app.areas["settings"]
+            area.verticalScrollBar().setValue(self.box.mapTo(area.widget(), QPoint(0, 0)).y() - px(10))
+            self.look.setFocus()
+        QTimer.singleShot(0, self.app.areas["settings"], go)      # 等頁面換好、捲動位置還原後
+
     # ---- 介面設定裡的卡片 ----
     def card(self):
         now, old = sp_update.installed(), sp_update.previous()
@@ -57,19 +102,24 @@ class Updater(QObject):
         text = "　".join(f"{sp_update.PARTS[p]} {d['version']}" for p, d in now.items()) or "沒有版本資料"
         why = f"把{sp_update.PARTS[old['part']]}換回 {old['to']}，設定和紀錄不受影響" if old else "更新過之後才能退回"
         self.show_note()
-        return Card(label("版本與更新", "section"), row("目前版本", text, self.look), self.look_note, label("更新來源", "label"), self.source, row("退回上一版", why, self.back))
+        self.box = Card(label("版本與更新", "section"), row("目前版本", text, self.look), self.look_note, label("更新來源", "label"), self.source, row("退回上一版", why, self.back))
+        return self.box
 
     def show_note(self):
         self.look.setEnabled(not self.checking)
-        self.look_note.setText("正在檢查…" if self.checking else self.note)
+        known = self.known()
+        self.look.setText("更新" if known else "檢查更新")
+        self.look_note.setText("正在檢查…" if self.checking else self.note or (f"有新版本：{names([{'part': p, 'version': v} for p, v in known.items()])}" if known else ""))
         sp_motion.shown(self.look_note, bool(self.look_note.text()))
 
     def save_source(self):
         text = self.source.text().strip().strip('"')
         if text != self.app.cfg["update_from"]:
             self.note = ""
-            self.app.cfg["update_skip"] = {}
+            for key in ("update_skip", "update_later", "update_known"):
+                self.app.cfg[key] = {}
             self.app.remember("update_from", text)
+            self.app.side.show_hint()
             self.show_note()
 
     # ---- 檢查 ----
@@ -106,11 +156,14 @@ class Updater(QObject):
             return
         failed = isinstance(got, Exception)
         self.note = str(got) if failed else "" if got else "已經是最新版"
+        if not failed:                                      # 沒網路就留著上次查到的，也不說失敗
+            self.learn(got)
         self.show_note()
         if failed or not got or self.sheet or self.app.welcome:
             return
-        if not asked and (self.app.current or all(self.app.cfg["update_skip"].get(i["part"]) == i["version"] for i in got)):
-            self.note = f"有新版本：{names(got)}"            # 正在執行，或剛退回這一版：不跳出來打擾
+        quiet = lambda i: i["version"] in (self.app.cfg["update_skip"].get(i["part"]), self.app.cfg["update_later"].get(i["part"]))
+        if not asked and (self.app.current or all(map(quiet, got))):
+            self.note = f"有新版本：{names(got)}"            # 正在執行、剛退回這一版，或說過之後再說：不跳出來打擾
             return self.show_note()
         self.items = got
         self.ask()
@@ -160,11 +213,11 @@ class Updater(QObject):
         news = []
         for i in self.items:
             news.append(label(f"{sp_update.PARTS[i['part']]}　{i['now']} → {i['version']}（{size_text(i['size'])}）", "section"))
-            news.append(label("\n".join(f"・{x}" for x in i["new"]) or "・沒有寫說明", "label", True))
+            news.append(label("\n".join(f"・{x}" for x in i["new"]) or NO_NOTES[i["part"]], "label", True))
         run = self.app.current
         why = f"「{run.title}」正在執行，要先停止才能更新。" if run else ""
         self.show(label("有新版本", "state"), *news, label(why + "更新後會自動重開，設定、金鑰和紀錄都會留著。", "muted", True),
-                  buttons=(self.button("之後再說", self.close), self.button("停止並更新" if run else "更新", self.begin, True)))
+                  buttons=(self.button("之後再說", self.later), self.button("停止並更新" if run else "更新", self.begin, True)))
 
     def begin(self):
         """按下更新：有功能在跑就先請它停，停好才開始。"""

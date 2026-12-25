@@ -158,6 +158,39 @@ class Item(KeyFocus, QAbstractButton):
             p.drawText(QRect(left, px(2) + h // 2, width, h * 2 // 5), middle, text)
 
 
+class Hint(KeyFocus, QAbstractButton):
+    """介面設定下面的一行小字，例如「有新版 1.3.0」：前面一顆小圓點，點了就過去。沒有字就不顯示。"""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(px(30))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hide()
+
+    def say(self, text):
+        self.setText(text)
+        self.setAccessibleName(f"{text}，去看看" if text else "")
+        self.setToolTip("到「版本與更新」" if text else "")
+        self.setVisible(bool(text))
+
+    def paintEvent(self, _):
+        p, r = theme.painter(self), theme.area(self).adjusted(3, 0, -3, -2)
+        if self.underMouse():
+            theme.well(p, r, 10)
+        if self.ring:
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(theme.q(theme.T["muted"]), 1.5))
+            p.drawRoundedRect(r, 10, 10)
+        _dot(p, 23.5, r.center().y(), "amber")
+        p.resetTransform()
+        f = QFont(self.font())
+        f.setPixelSize(max(1, px(12)))
+        p.setFont(f)
+        p.setPen(theme.q(theme.T["title"]))
+        box = QRect(px(50), 0, self.width() - px(62), self.height() - px(2))
+        p.drawText(box, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, p.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, box.width()))
+
+
 class Head(KeyFocus, QAbstractButton):
     """分類標題，點一下收合或展開。收起來時，裡面有功能在執行就亮綠點。"""
 
@@ -353,6 +386,10 @@ class Sidebar(QScrollArea):
         for s in self.below:
             self.items[s.key] = Item(s.icon, s.title)
             foot.addWidget(self.items[s.key])
+        self.hint = Hint()
+        self.hint.clicked.connect(lambda: self.app.updater.visit())
+        foot.addWidget(self.hint)
+        self.hint.say(self.app.updater.hint())
         if last:
             last.hide()
             last.deleteLater()
@@ -548,6 +585,12 @@ class Sidebar(QScrollArea):
                 self.bar.fill(self.count, self.to, stop)
             sp_motion.soften(self.bar)
             self.bar.show()
+        self.fit_bar()
+
+    def show_hint(self):
+        """有新版本時的小提示：出現或收起，清單的高度跟著調。"""
+        self.hint.say(self.app.updater.hint())
+        self.foot.layout().activate()
         self.fit_bar()
 
     def fit_bar(self):

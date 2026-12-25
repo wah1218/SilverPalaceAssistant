@@ -64,6 +64,8 @@ DEFAULTS = {
     "start_asked": False,                       # 第一次按開始時，「直接開始／先模擬看看」問過了沒
     "update_from": _source(),                   # 更新來源：GitHub 倉庫（帳號/名稱）或資料夾；空的 = 不檢查
     "update_skip": {},                          # {"app": "1.1.0"}：剛退回的版本，打開時不再主動問
+    "update_later": {},                         # {"app": "1.1.0"}：按過「之後再說」的版本，改用左下角的小提示，不再跳視窗
+    "update_known": {},                         # 上次查到的新版本，下次打開不用等查完就能提示
     "seen_version": {},                         # {"app": "1.0.0"}：哪一版的「新增了什麼」看過了
     "auto_on": {},                              # 一鍵自動化：{"coffee": False}，沒寫的 = 要跑
     "auto_sub": {},                             # 一鍵自動化的小項：{"daily.mail": False}，沒寫的 = 跟著各自頁面的設定
@@ -89,7 +91,7 @@ def _ok(key, v):
         return number(v) and CARD_MIN <= v <= CARD_MAX
     if key == "hold_secs":
         return number(v) and HOLD_MIN <= v <= HOLD_MAX
-    if key in ("update_skip", "seen_version"):
+    if key in ("update_skip", "update_later", "update_known", "seen_version"):
         return isinstance(v, dict) and all(isinstance(k, str) and isinstance(x, str) for k, x in v.items())
     if key in ("page", "update_from"):
         return isinstance(v, str)

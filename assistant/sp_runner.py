@@ -253,6 +253,7 @@ def scarlet(req, stop, emit):
     threading.Thread(target=watch, daemon=True).start()
     import daily_game
     import game
+    import sc_game
     import sc_nav
     import sc_play
     gate = watch_user(req, stop, emit, game.Game, daily_game.DailyGame)
@@ -264,9 +265,13 @@ def scarlet(req, stop, emit):
         except OSError:
             pass
     signal(False)
+
+    def waited(seconds):                                # 等遊戲回到最前面的時間不算逾時
+        gate.paused += seconds
+    sc_game.ScarletGame.waited = staticmethod(waited)
+    sp_touch.shift(gate, sc_nav, sc_play, sp_find)
     if gate.seconds:
         gate.signal = signal
-        sp_touch.shift(gate, sc_nav, sc_play, sp_find)
     words = ScarletWords(emit)
 
     def make_seek(parts):

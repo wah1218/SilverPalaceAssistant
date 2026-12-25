@@ -25,7 +25,8 @@ from theme import Button, label, px
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
 for _f, _args, _back in (("SetWindowPos", [wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT], wintypes.BOOL), ("SetForegroundWindow", [wintypes.HWND], wintypes.BOOL),
                          ("GetForegroundWindow", [], wintypes.HWND), ("SwitchToThisWindow", [wintypes.HWND, wintypes.BOOL], None), ("GetWindowRect", [wintypes.HWND, ctypes.POINTER(wintypes.RECT)], wintypes.BOOL),
-                         ("WindowFromPoint", [wintypes.POINT], wintypes.HWND), ("GetAncestor", [wintypes.HWND, wintypes.UINT], wintypes.HWND)):
+                         ("WindowFromPoint", [wintypes.POINT], wintypes.HWND), ("GetAncestor", [wintypes.HWND, wintypes.UINT], wintypes.HWND),
+                         ("SetWindowDisplayAffinity", [wintypes.HWND, wintypes.DWORD], wintypes.BOOL)):
     getattr(_user32, _f).argtypes, getattr(_user32, _f).restype = _args, _back
 TICK = 250                                      # 提示的倒數多久算一次（毫秒）
 SPOTS = ((.5, .5), (.3, .3), (.7, .3), (.3, .7), (.7, .7), (.5, .15))      # 看視窗的這幾個點有沒有被蓋住
@@ -74,6 +75,7 @@ def beep(urgent):
         pass
 
 
+KEEP = 15                                       # 遮擋提示最多留幾秒
 CLEAR = .13                                     # 螢幕底部留多少不蓋住（遊戲的「領取獎勵」在 89%～95%）
 
 
@@ -115,7 +117,7 @@ class Hold(Note):
 
     def __init__(self, seconds, note, above=None):
         super().__init__(320)
-        self.seconds, self.until = seconds, None
+        self.seconds, self.until, self.why = seconds, None, ""      # why：遊戲被什麼擋住
         self.words = label("", "label", True)
         stop, go = Button("停止", width=80), Button("現在繼續", True, 110)
         stop.clicked.connect(self.stop)
@@ -136,10 +138,29 @@ class Hold(Note):
 
     def tick(self):
         if self.until is None:
-            self.words.setText(f"回到遊戲後，停手 {self.seconds} 秒就會接著做")
+            self.words.setText((f"{self.why}。" if self.why else "") + f"回到遊戲後，停手 {self.seconds} 秒就會接著做")
         else:
             left = max(1, math.ceil(self.until - time.monotonic()))
             self.words.setText(f"停手 {self.seconds} 秒就會接著做，還有 {left} 秒")
+
+
+class Blocked(Note):
+    """遊戲被擋住了：小小一張，滑鼠點得穿、截圖截不到，不會擋到操作和辨識。"""
+
+    def __init__(self, title, text, above=None):
+        super().__init__(320)
+        self.setWindowFlag(Qt.WindowType.WindowTransparentForInput)
+        self.title, self.text = label(title, "section", True), label(text, "label", True)
+        self.put(Card(self.title, self.text, spacing=6), above)
+        if real():
+            _user32.SetWindowDisplayAffinity(int(self.winId()), 0x11)
+
+    def set(self, title, text):
+        low = self.y() + self.height()
+        self.title.setText(title)
+        self.text.setText(text)
+        self.setFixedHeight(self.layout().heightForWidth(self.width()))
+        self.move(self.x(), low - self.height())
 
 
 class Popup(Note):
@@ -195,7 +216,35 @@ class Notifier(QObject):
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.popup = self.tip = None
+        self.popup = self.tip = self.cover = None
+        self.why = ""
+        self.covering = QTimer(self)                        # 遮擋提示看過就好，不一直佔著畫面
+        self.covering.setSingleShot(True)
+        self.covering.timeout.connect(self.uncover)
+
+    def block(self, words, first=True, sound=False):
+        """遊戲被擋住：(發生什麼, 怎麼辦)；None = 恢復了。正在讓給使用者操作時，寫在那一張裡，不會跳兩張。"""
+        self.why = words[0] if words else ""
+        if self.tip:
+            self.tip.why = self.why
+            self.tip.tick()
+        elif not words:
+            self.uncover()
+        elif self.cover:
+            self.cover.set(*words)
+        elif first:
+            self.cover = Blocked(*words, self.popup)
+            self.cover.appear()
+            self.covering.start(KEEP * 1000)
+            if sound:
+                beep(False)
+
+    def uncover(self):
+        self.covering.stop()
+        if self.cover:
+            self.cover.hide()
+            self.cover.deleteLater()
+            self.cover = None
 
     def hold(self, data, seconds=10, note=""):
         """使用者正在用滑鼠：顯示或更新倒數；data 是 None 就馬上收掉。"""
@@ -207,7 +256,9 @@ class Notifier(QObject):
         elif self.tip:
             self.tip.set(data)
         else:
+            self.uncover()
             self.tip = Hold(seconds, note, self.popup)
+            self.tip.why = self.why
             self.tip.go.connect(self.go)
             self.tip.stop.connect(self.stop)
             self.tip.set(data)
@@ -215,6 +266,7 @@ class Notifier(QObject):
 
     def send(self, title, text, urgent=False, sound=True, keep=0):
         self.clear()
+        self.uncover()
         self.popup = Popup(title, text, keep)
         self.popup.faded.connect(self.clear)
         for signal, then in ((self.popup.clicked, self.clicked), (self.popup.dismissed, self.dismissed)):

@@ -9,6 +9,7 @@ glide：滑鼠滾輪平滑捲動
 """
 import ctypes
 import math
+import sys
 import threading
 import time
 
@@ -112,7 +113,12 @@ class Clock(QObject):
             if not isValid(m.owner):                    # 畫面重建，元件已經不在了
                 m.stop()
             elif m in self.active:
-                m.advance(now)
+                try:
+                    m.advance(now)
+                except Exception:                       # 一個動畫出錯：直接到結尾，其他的照跑，畫面才不會卡在舊的樣子
+                    m.stop()
+                    sys.excepthook(*sys.exc_info())
+                    m.done()
         if self.active:
             self.plan()
 
@@ -253,7 +259,7 @@ class Slide(Cover):
         box = self.inside.parentWidget()
         picture = self.shoot()
         if opened:
-            self.cut = self.inside.y() - box.box.spacing()
+            self.cut = self.inside.y() - box.layout().spacing()          # 外層不一定是卡片
         self.shots[opened] = (picture, box.mapTo(self.parentWidget(), QPoint()).y(), box.height())
 
     def turn(self, on):

@@ -284,7 +284,7 @@ def scarlet(gate, sc_loop, skip, make_seek):
                 while True:
                     try:
                         return enter(*a, **k)
-                    except (sc_loop.Finish, sc_loop.Stopped):
+                    except (sc_loop.Finish, sc_loop.Stopped, sc_loop.Locked, sc_loop.AllDone):
                         raise
                     except Exception:
                         if not gate.fresh():

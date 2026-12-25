@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QStackedWidget, QVBoxLa
 import sp_chain
 import sp_help
 import sp_motion
+import sp_block
 import sp_notify
 import sp_proc
 import sp_report
@@ -82,7 +83,7 @@ class Settings:
         tell.toggled.connect(sound.setEnabled)
         trouble = Button("打開資料夾")
         trouble.clicked.connect(open_reports)
-        box.addWidget(Card(row("電腦通知", "跑完、停住或需要你處理時，在螢幕右下角提醒，點一下就回到那個功能", tell),
+        box.addWidget(Card(row("電腦通知", "跑完、停住、需要你處理，或遊戲被擋住時，在螢幕右下角提醒", tell),
                            row("提示音", "提醒出現時響一聲", sound),
                            row("問題紀錄", f"異常停住時自動存截圖和紀錄，最多留 {sp_report.KEEP} 包；已拿掉 UID、暱稱、API Key", trouble)))
         fade, after = self.fade, self.after = Switch(cfg["fade"], "結果字自己消失"), Number(cfg["fade_after"], sp_settings.FADE_MIN, sp_settings.FADE_MAX, 5, 0)
@@ -214,6 +215,8 @@ class Window(theme.Root):
         self.notifier.dismissed.connect(self.dismiss)
         self.notifier.go.connect(lambda: self.job.go())
         self.notifier.stop.connect(self.request_stop)
+        self.blocked = ""                              # 遊戲被擋住的說明
+        self.block = sp_block.Watch(self, self.needs_game, self.on_block)
         self.fading = QTimer(self)
         self.fading.timeout.connect(self.tick_fade)
         self.fading.start(TICK)
@@ -570,6 +573,7 @@ class Window(theme.Root):
             self.chain = sp_chain.Chain(self, feature, jobs)
         if changed or jobs and feature.changed:
             self.rebuild()                             # 設定被別處改過，讓畫面和實際執行的一致
+        self.block.start()
         feature.show_live()
         self.refresh()
         self.notifier.clear()
@@ -695,8 +699,8 @@ class Window(theme.Root):
 
     def refresh(self):
         run = self.current
-        self.dot.set("amber" if run and (run.simulated() or run.warming or self.holding) else "green" if run else "muted")
-        self.state.setText(f"{run.title}　{'先讓給你操作' if self.holding else run.warm_text() if run.warming else run.running_text()}" if run else "待命")
+        self.dot.set("amber" if run and (run.simulated() or run.warming or self.holding or self.blocked) else "green" if run else "muted")
+        self.state.setText(f"{run.title}　{'先讓給你操作' if self.holding else self.blocked if self.blocked else run.warm_text() if run.warming else run.running_text()}" if run else "待命")
         self.stop_btn.setEnabled(run is not None)
         for w in (self.size_box, self.size_pick):
             w.setEnabled(run is None)
@@ -714,6 +718,8 @@ class Window(theme.Root):
             return self.on_hold(data)
         if kind == "done":
             self.on_hold(None)
+            if not self.chain:
+                self.block.stop()
         self.warmed(kind, data)
         if self.chain:
             return self.chain.on_message(kind, data)
@@ -734,6 +740,17 @@ class Window(theme.Root):
             self.done.emit(f.key)
         else:
             f.on_message(kind, data)
+
+    def needs_game(self):
+        """現在要不要注意遊戲有沒有被擋住。輔助閃避是使用者自己在玩、模擬模式不會操作，都不用提醒。"""
+        f = self.current
+        return bool(f and f.key != "dodge" and f.simulated() is not True and not self.closing)
+
+    def on_block(self, words, first):
+        self.blocked = words[0] if words else ""
+        if self.cfg["notify"] or not words:
+            self.notifier.block(words, first, self.cfg["sound"])
+        self.refresh()
 
     def on_hold(self, data):
         """使用者動了滑鼠：顯示倒數；None 是要接著做了，提示要馬上收掉。"""
@@ -844,6 +861,7 @@ class Window(theme.Root):
             return
         if self.chain:
             self.chain.drop()
+        self.block.stop()
         self.closing, self.current = True, None        # 關掉時才停下來的，不用通知也不用打包
         self.notifier.hold(None)
         self.notifier.clear()
