@@ -128,9 +128,7 @@ class Auto(Feature):
         if key == "coffee":
             return "打到領不了獎為止" if c["until_low"] else f"{int(c['rounds'])} 局"
         if key == "scarlet":
-            who = c["rival"] or "對手照遊戲"
-            level = f"難度 {sp_scarlet.ROMAN[c['difficulty']]}" if c["difficulty"] else "難度照遊戲"
-            return f"{who}　{level}　" + ("打到領不了獎為止" if c["until_low"] else f"{c['games']} 局")
+            return sp_scarlet.summary(c)
         n = len(self.items())
         return f"{n} 項獎勵" if n else "小項全關了，這次不跑"
 
