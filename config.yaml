@@ -1,0 +1,4 @@
+# 輔助閃避用來找遊戲視窗
+window_title: "SilverPalace"
+title_match: "contains"
+window_process: "SilverPalaceClient-Win64-Shipping.exe"

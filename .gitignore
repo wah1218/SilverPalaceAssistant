@@ -1,0 +1,13 @@
+.cache/
+__pycache__/
+logs/
+run/
+問題紀錄/
+實機紀錄/
+experience/*
+!experience/.gitkeep
+assistant/config.yaml
+assistant/scarlet.yaml
+assistant/diary.json
+coffee/config.yaml
+daily/config.yaml
