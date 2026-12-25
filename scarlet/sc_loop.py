@@ -25,14 +25,15 @@ import sc_roam
 import sc_stage
 import sc_tuning
 from daily_vision import ClickRefused
-from game import Stopped
+from game import GameError, Stopped
 from sc_eyes import HERE
 from sc_game import ScarletGame
 from sc_hand import RUN, VERSION, write
-from sc_nav import RIVALS, Nav
+from sc_nav import RIVALS, ROMAN, AllDone, Locked, Nav, finished
 from sc_ocr import Ocr, OcrError, fraction
 
-DEFAULTS = {"games": 1, "floor": 20, "stop_low": True, "claim": True, "shares": 0, "roam": True, "lose_stop": 3, "difficulty": 0, "rival": "紅薔薇", "mark_seals": False, "net": True, "endless": False}
+DEFAULTS = {"games": 1, "floor": 20, "stop_low": True, "claim": True, "shares": 0, "roam": True, "lose_stop": 3, "difficulty": 0, "rival": "紅薔薇", "mark_seals": False, "net": True, "endless": False,
+            "plan": "", "fresh": False}      # plan：照順序打「對手:難度:局數,……」；fresh：還沒打過的先打。都沒設就只看 rival、difficulty
 PLAYING = ("table", "shop", "win", "round", "choice", "final", "continue")
 IDLE = ((1640, 44, 1722, 80), (1600, 44, 1722, 80))       # 選對手頁右上的空閒行程
 STEPS = 400                                               # 一局最多幾步，防止原地打轉
@@ -44,6 +45,21 @@ class Finish(Exception):
 
 class LoopStop(Exception):
     """不確定，停下給人看。"""
+
+
+def targets(plan):
+    """「阿芙:2:3,:0:1」-> [(對手, 難度, 局數)]。對手空白、難度 0 是照遊戲。"""
+    out = []
+    for part in filter(None, plan.split(",")):
+        try:
+            who, tier, games = part.split(":")
+            tier, games = int(tier), int(games)
+        except ValueError:
+            raise ValueError(f"清單看不懂：{part}") from None
+        if who and who not in RIVALS or not 0 <= tier <= len(sc_rivals.get(who or RIVALS[0])["tiers"]) or not 1 <= games <= 99:
+            raise ValueError(f"清單裡有不能打的：{part}")
+        out.append((who, tier, games))
+    return out
 
 
 def settings(args=(), path=HERE / "config.yaml"):
@@ -63,6 +79,9 @@ def settings(args=(), path=HERE / "config.yaml"):
         raise ValueError(f"rival 只能是空白或 {'、'.join(RIVALS)}")
     if cfg["difficulty"] > len(sc_rivals.get(cfg["rival"] or RIVALS[0])["tiers"]):
         raise ValueError("difficulty 超過這位對手的難度數（紅薔薇 1～8，其他 1～3，0 是照遊戲停的那一關）")
+    targets(cfg["plan"])
+    if cfg["plan"] and cfg["fresh"]:
+        raise ValueError("plan 和 fresh 只能選一個")
     if cfg["lose_stop"] < 1:
         raise ValueError("lose_stop 至少 1")
     return cfg
@@ -93,6 +112,46 @@ class Loop:
         self.done, self.streak, self.results = 0, 0, []
         self.poor = False                                     # 贏了但空閒行程不夠領
         parts.nav.on_rivals = self.before_game
+        self.list = targets(cfg.get("plan", ""))
+        self.at, self.count, self.new = 0, 0, 0               # 打到清單第幾項、這一項打了幾局、這一輪打了幾局
+        self.skipped = []                                     # 打不了而跳過的原因
+        if cfg.get("fresh"):
+            parts.nav.fresh = True
+
+    def aim(self):
+        """下一局要打誰。清單打完就結束；沒設局數（打到領不了獎為止）就從頭再來。"""
+        if not self.list:
+            return
+        while self.at < len(self.list) and self.count >= self.list[self.at][2]:
+            self.at, self.count = self.at + 1, 0
+        if self.at >= len(self.list):
+            if self.cfg["games"] or not self.new:             # 一整輪都打不了，再來一輪也一樣
+                raise Finish(f"清單打完了，共 {self.done} 局" if self.done else "清單裡的都打不了")
+            self.at, self.new = 0, 0
+        who, tier, games = self.list[self.at]
+        self.p.nav.aim(who, tier)
+        self.p.say(f"清單 {self.at + 1}/{len(self.list)}：{who or '照遊戲'}{f' 難度 {ROMAN[tier]}' if tier else ''}，第 {self.count + 1}/{games} 局")
+
+    def tally(self, resumed):
+        """打完一局，記到清單上。啟動時就在打的那一局，和清單現在這一項對得上才算。"""
+        if not self.list or self.at >= len(self.list):
+            return
+        who, tier, _ = self.list[self.at]
+        stage = self.p.player.stage
+        if not resumed or who in ("", stage.get("rival")) and tier in (0, stage.get("tier")):
+            self.count, self.new = self.count + 1, self.new + 1
+
+    def pass_over(self, why):
+        """這一項打不了：說原因，換下一項。"""
+        why = str(why)
+        self.p.say(f"跳過：{why}")
+        if self.cfg.get("fresh"):                             # 記在 nav.closed，會自己找下一位
+            return
+        if why not in self.skipped:
+            self.skipped.append(why)
+        if not self.list:                                     # 只選了一個，沒有下一項可以換
+            raise Finish(why)
+        self.at, self.count = self.at + 1, 0
 
     def before_game(self):
         """在選對手頁、按挑戰之前：領漫遊，再看空閒行程夠不夠。"""
@@ -116,8 +175,7 @@ class Loop:
         p.reward.book.close("unsure")                         # 已經在牌局裡，之前沒結案的領獎頁一定離開了
         for _ in range(STEPS * (2 if self.cfg.get("endless") else 1)):      # 盡頭多打好幾輪
             try:
-                if not p.game.ready():
-                    raise LoopStop("遊戲不在最前面")
+                p.game.front()
                 p.player.step()
                 again = 0
             except sc_play.GameOver:
@@ -126,6 +184,8 @@ class Loop:
                 return False
             except (ClickRefused, OcrError) as e:
                 p.player.save()
+                if not p.game.ready():                        # 按之前遊戲被切走：不是這一步的問題，等回來再重看一次
+                    continue
                 if again == 2 or "被人移動" in str(e):
                     raise
                 again += 1
@@ -251,6 +311,9 @@ class Loop:
         p.player.won, p.player.tail = False, 0                # 這次的證據用過了，不留給下一局
         p.player.save()
         self.done += 1
+        self.tally(resume is not None)
+        if won and self.cfg.get("fresh"):                     # 贏了可能解鎖別人，之前打不開的再看一次
+            p.nav.closed = {n: w for n, w in p.nav.closed.items() if not w}
         self.streak = 0 if won else self.streak + 1
         self.results.append({"title": title, "won": won, "shares": shares, "minutes": round((time.time() - start) / 60, 1)})
         try:
@@ -279,20 +342,36 @@ class Loop:
         resume = now if now in (*PLAYING, "reward", "done", "lost") else None
         try:
             while True:
-                self.one(resume)
+                try:
+                    if resume is None:
+                        self.aim()
+                    self.one(resume)
+                except Locked as e:
+                    self.pass_over(e)
+                    continue
+                except AllDone:
+                    self.skipped = [w for w in p.nav.closed.values() if w]
+                    if len(self.skipped) == len(RIVALS) and not self.done:
+                        raise LoopStop("每一位對手的進度都讀不到，沒有打") from None
+                    raise Finish(("能打的都打過了" if self.skipped else "每一關都打過了") + (f"，這次打了 {self.done} 局" if self.done else "")) from None
                 resume = None
                 sc_exit.leave(p.game, p.eyes, p.say, lambda n, i: p.shot(n, i), to="page_rivals")
                 if self.poor and self.cfg["stop_low"]:
                     raise Finish("空閒行程不夠領獎了")
                 if self.streak >= self.cfg["lose_stop"]:
                     raise Finish(f"連續輸 {self.streak} 局")
+                if self.list:
+                    continue                                  # 照清單上的局數，由 aim 決定打完了沒
                 if self.cfg["games"] and self.done >= self.cfg["games"]:
                     if self.cfg["roam"] and p.eyes.page(p.game.grab()) == "page_rivals":
                         sc_roam.claim(p.game, p.eyes, p.say, p.shot)
                     raise Finish(f"打完 {self.done} 局")
         except Finish as e:
+            if self.list and self.done and self.cfg["roam"] and p.eyes.page(p.game.grab()) == "page_rivals":
+                sc_roam.claim(p.game, p.eyes, p.say, p.shot)
             sc_exit.leave(p.game, p.eyes, p.say, lambda n, i: p.shot(n, i))
-            return str(e)
+            rest = [w for w in self.skipped if w != str(e)]
+            return str(e) + (f"。跳過：{'；'.join(rest)}" if rest else "")
 
 
 def start_hand(say):
@@ -345,6 +424,8 @@ class Parts:
         self.nav = Nav(self.game, self.eyes, self.say, rival=cfg["rival"], difficulty=cfg["difficulty"] or None,
                        on_stage=lambda im: sc_stage.save(self.ocr, im, folder, self.nav.rival, self.eyes.level(im)))
 
+        self.nav.progress = lambda im: finished(self.ocr, im)
+
     def shot(self, name, img):
         sc_eyes.save_pic(self.folder / f"{time.strftime('%H%M%S')}_{time.time_ns() // 10**6 % 1000:03d}_{name}.jpg", img)
 
@@ -367,10 +448,11 @@ def main(args):
         loop = Loop(cfg, parts)
         why = "正常停止：" + loop.run()
     except Exception as e:                                    # 任何意外都停下、存圖，不再動滑鼠
-        if not isinstance(e, (LoopStop, Stopped, ClickRefused, OcrError, sc_play.NeedHelp)):
+        if not isinstance(e, (LoopStop, GameError, Stopped, ClickRefused, OcrError, sc_play.NeedHelp)):
             traceback.print_exc()
         why = f"停下：{type(e).__name__}：{e}"
         if parts:
+            parts.game.patient = False
             try:
                 parts.player.save()
                 parts.player.shot("stop")

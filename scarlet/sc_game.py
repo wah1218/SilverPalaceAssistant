@@ -11,20 +11,48 @@ import sc_eyes  # 先設好 import 路徑
 import daily_settings
 import game as cgame
 from daily_vision import ClickRefused
-from game import Game, Stopped
+from game import Game, GameError, Stopped
 from sc_hand import RUN, write
 
 CLICKABLE = frozenset({"menu_city", "city_affairs", "go_scarlet", "fast_travel", "challenge", "stage_start", *(f"row_{n}" for n in range(1, 9))})
 KEYS = ("esc", "w", "f", "e")
 
 
+AWAY = 180                      # 遊戲不在最前面時，最多等幾秒
+
+
 class ScarletGame(Game):
     fit_bars = True
+    patient = True              # 遊戲不在最前面時先等；停下來存最後一張圖時就不等
+    waited = staticmethod(lambda seconds: None)      # 等了幾秒，讓別人不要把它算進逾時
     _ids = itertools.count(1)
 
     def __init__(self, eyes):
         super().__init__(copy.deepcopy(daily_settings.DEFAULTS), threading.Event())
         self.eyes = eyes
+
+    def front(self):
+        """遊戲不在最前面就等它回來：不點、不按，也不會搶視窗。等太久才停。"""
+        if not self.patient or self.ready():
+            return
+        gone = 0.0                                           # 只算睡著的時間：ready() 裡讓給使用者操作的時間別人已經算過
+        print("遊戲不在最前面，先暫停，回到遊戲就會接著做")
+        try:
+            while not self.ready():
+                if not cgame.user32.IsWindow(self.hwnd):
+                    raise GameError("找不到遊戲視窗，請先開啟遊戲")
+                if gone > AWAY:
+                    raise GameError("遊戲一直不在最前面，沒有接著做")
+                start = time.monotonic()
+                self.sleep(0.3)
+                gone += time.monotonic() - start
+            self.sleep(0.5)                                  # 剛切回來，等畫面穩定
+        finally:
+            self.waited(gone)
+
+    def grab(self, roi=None):
+        self.front()
+        return super().grab(roi)
 
     def hand_log(self):
         """手還活著就回傳它的紀錄資料夾，否則丟 Stopped。"""

@@ -145,6 +145,22 @@ class ScarletEyes(Eyes):
         """選難度頁右邊寫的是第幾個難度（1～8）。「III」和「IV」很像，要最像的那個明顯勝出才算，否則回 None。"""
         return self.best(img, "diff_")
 
+    def tiers(self, img, count):
+        """選難度頁左邊清單前 count 格：done 綠勾（過關了）、lock 鎖頭（還沒解鎖）、open 空的（可以打、還沒過）。有一格認不清楚就回 None。
+        實測 11 張：綠勾的綠色占 3.9% 以上、其他是 0；鎖頭相似度 0.74 以上、空的 0.11 以下。"""
+        out = []
+        for i in range(count):
+            y = round(180 + 110.4 * i)
+            cell = img[y - 32:y + 32, 72:134]
+            h, s, v = cv2.split(cv2.cvtColor(cell, cv2.COLOR_BGR2HSV))
+            green = float(((h > 30) & (h < 50) & (s > 110) & (v > 90)).mean())
+            lock = float(cv2.matchTemplate(cell, self.t["st_lock"], cv2.TM_CCOEFF_NORMED).max())
+            now = "done" if green > 0.02 and lock < 0.6 else "lock" if green < 0.005 and lock > 0.6 else "open" if green < 0.005 and lock < 0.3 else None
+            if now is None:
+                return None
+            out.append(now)
+        return tuple(out)
+
     def rival(self, img):
         """選對手頁現在是第幾位（1～6，照 rivals.yaml 的 order）；換人的動畫中認不清楚回 None。"""
         return self.best(img, "rival_")

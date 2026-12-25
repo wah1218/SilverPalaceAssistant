@@ -70,3 +70,4 @@ templates:
   row_6: {shot: d_tier4.jpg, box: [144, 711, 186, 753], roi: [118, 691, 212, 773]}
   row_7: {shot: d_tier4.jpg, box: [144, 822, 186, 864], roi: [118, 802, 212, 884]}
   row_8: {shot: d_tier4.jpg, box: [144, 932, 186, 974], roi: [118, 912, 212, 994]}
+  st_lock: {shot: nav_stages.png, box: [82, 491, 124, 531], roi: [60, 130, 140, 1000]}               # 左邊清單上沒解鎖的鎖頭，只用來認，不點
