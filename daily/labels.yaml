@@ -1,0 +1,327 @@
+# 範本標註：範本名 -> 截圖檔名（在 shots\ 裡）、裁切框 box（1920x1080 座標 [x0, y0, x1, y1]）、
+# 搜尋範圍 roi（可省略＝全畫面）。改完執行 python daily_make_templates.py 重新裁圖。
+# 範例：
+#   world:
+#     shot: world_end.png
+#     box: [48, 1016, 166, 1050]
+#     roi: [0, 980, 300, 1075]
+# 還缺截圖的範本（見 shots\README.txt）：popup_reward、popup_close、
+#   danger_buy、danger_gacha、danger_paid。
+templates:
+  # ---- 共同畫面標記 ----
+  world:                      # 主畫面左下角的聊天圖示＋Enter
+    shot: world_end.png
+    box: [48, 1016, 166, 1050]
+    roi: [0, 980, 300, 1075]
+  page_menu:                  # Esc 選單左上的 MENU 字樣
+    shot: menu.png
+    box: [240, 250, 440, 340]
+    roi: [200, 225, 480, 370]
+  # ---- 選單入口（滑鼠停留會變亮，用多尺度與寬鬆的亮度容許） ----
+  menu_city:
+    shot: menu.png
+    box: [288, 527, 498, 623]
+    roi: [250, 500, 540, 650]
+  menu_events:
+    shot: menu.png
+    box: [288, 407, 498, 503]
+    roi: [250, 380, 540, 530]
+  menu_detective:
+    shot: menu.png
+    box: [1418, 407, 1516, 503]
+    roi: [1380, 380, 1560, 530]
+  menu_mail:
+    shot: menu.png
+    box: [1396, 312, 1436, 342]
+    roi: [1360, 290, 1470, 370]
+  # ---- 頁面標題（左上角） ----
+  page_city:
+    shot: city_ready.png
+    box: [108, 50, 208, 82]
+    roi: [30, 30, 300, 100]
+  page_estate:
+    shot: estate_page.png
+    box: [108, 50, 208, 82]
+    roi: [30, 30, 300, 100]
+  page_mail:
+    shot: mail_page.png
+    box: [108, 50, 162, 82]
+    roi: [30, 30, 300, 100]
+  page_events:
+    shot: events_page.png
+    box: [108, 50, 208, 82]
+    roi: [30, 30, 300, 100]
+  page_detective:
+    shot: detective_page.png
+    box: [110, 40, 186, 60]
+    roi: [30, 25, 260, 100]
+  page_det_tasks:             # 偵探行令的「行錄」分頁小標題
+    shot: detective_page.png
+    box: [110, 66, 160, 92]
+    roi: [30, 25, 260, 105]
+  page_det_track:             # 「紀事」分頁小標題
+    shot: detective_tasks.png
+    box: [110, 66, 160, 92]
+    roi: [30, 25, 260, 105]
+  page_signin:                # 城中大事右側標題「十四日推演」
+    shot: events_page.png
+    box: [1612, 215, 1820, 265]
+    roi: [1500, 190, 1880, 300]
+  # ---- 頁面內的按鈕與標記 ----
+  city_estate:                # 城中動向的「地產」標籤
+    shot: city_ready.png
+    box: [420, 577, 615, 601]
+    roi: [300, 540, 720, 640]
+  estate_income:              # 「目前可領取」
+    shot: estate_page.png
+    box: [277, 100, 445, 128]
+    roi: [180, 80, 560, 150]
+  estate_cooldown:            # 領完後左上角「xx:xx後可領取收益」的文字（時間數字會變，只取後面的字）
+    shot: claim_popup.png
+    box: [286, 102, 421, 126]
+    roi: [180, 80, 560, 150]
+  events_signin:              # 左側清單「十四日推演」
+    shot: events_page.png
+    box: [68, 140, 326, 232]
+    roi: [40, 110, 360, 260]
+  signin_done:                # 「明日可領」（跟著下一天的卡片走，上排下排都會出現）
+    shot: events_page.png
+    box: [1180, 340, 1330, 368]
+    roi: [980, 300, 1800, 880]
+  signin_ready:               # 可領那一格底部的「待領取」（暗金底亮字；未到的是灰底「待簽到」）。2026-12-22 實機截圖
+    shot: signin_ready.png
+    box: [1200, 556, 1350, 594]
+    roi: [990, 340, 1770, 880]
+  menu_todo:                  # Esc 選單「待辦事項」（右上角可能是「新」或紅點，不裁進去）
+    shot: menu.png
+    box: [512, 418, 590, 500]
+    roi: [480, 380, 640, 530]
+  page_roam:                  # 待辦事項的「城中漫遊」分頁標題（左上）。2026-12-22 實機截圖
+    shot: roam_ready.png
+    box: [108, 64, 210, 94]
+    roi: [30, 25, 300, 105]
+  page_todo:                  # 待辦事項任一分頁左上的小字「待辦事項」（遊戲會停在上次看的分頁，例如「歷練」）。2026-12-22 實機
+    shot: todo_lilian.png
+    box: [110, 40, 184, 62]
+    roi: [30, 25, 300, 105]
+  roam_tab:                   # 「城中漫遊」分頁（未選取時的深色樣子，只裁圖示和文字）。2026-12-22 實機
+    shot: todo_lilian.png
+    box: [305, 220, 450, 258]
+    roi: [230, 195, 540, 285]
+  roam_claim:               # 城中漫遊可領那一列右邊的白色「領取」。按任一個就全部一起領（使用者說明）
+    shot: roam_ready.png
+    box: [1478, 336, 1612, 396]
+    roi: [1400, 280, 1700, 870]
+  forbid_roam_goto:           # 城中漫遊列上的「前往」：禁點
+    shot: roam_ready.png
+    box: [1497, 682, 1598, 726]
+    roi: [1400, 280, 1700, 870]
+  roam_gift_ready:            # 城中漫遊左側進度禮物格：分數到了變白、帶紅點（2026-12-22 實機，20 那格）
+    shot: r3_claim_b.png
+    box: [302, 662, 356, 716]
+    roi: [280, 300, 380, 730]
+  roam_gift_done:             # 進度禮物格領完：打勾
+    shot: r3_gift_after2.png
+    box: [302, 662, 356, 716]
+    roi: [280, 300, 380, 730]
+  menu_bag:                   # Esc 選單「背包」（待辦事項正下方）
+    shot: r3_menu2.png
+    box: [520, 540, 598, 612]
+    roi: [480, 510, 640, 640]
+  bag_tab_consume:            # 背包上排第 3 個圖示（消耗品，未選取時）
+    shot: r3_bag2.png
+    box: [755, 44, 800, 86]
+    roi: [700, 20, 860, 110]
+  page_consume:               # 背包標題「消耗品」
+    shot: r3_cons2.png
+    box: [110, 64, 185, 94]
+    roi: [30, 25, 300, 105]
+  food_oatbar:                # 消耗品格子：粗糙燕麥棒（綠底＋綠十字）
+    shot: r3_cons2.png
+    box: [778, 300, 892, 412]
+    roi: [40, 115, 1345, 620]
+  consume_name_oatbar:        # 右側詳情的名稱「粗糙燕麥棒」
+    shot: r3_food2.png
+    box: [1412, 150, 1585, 190]
+    roi: [1395, 130, 1880, 230]
+  consume_use:                # 右下「使用」（文字部分）
+    shot: r3_cons2.png
+    box: [1620, 970, 1705, 1008]
+    roi: [1440, 940, 1890, 1040]
+  forbid_bag_decompose:       # 背包「分解」：禁點
+    shot: r3_bag2.png
+    box: [1200, 972, 1300, 1006]
+    roi: [1100, 940, 1890, 1040]
+  forbid_bag_deepen:          # 背包「加深」：禁點
+    shot: r3_bag2.png
+    box: [1620, 970, 1705, 1008]
+    roi: [1440, 940, 1890, 1040]
+  forbid_bag_source:          # 消耗品詳情「獲得途徑」（下面是購買入口）：禁點
+    shot: r3_food2.png
+    box: [1415, 465, 1505, 492]
+    roi: [1395, 400, 1880, 660]
+  forbid_currency_plus:       # 右上貨幣旁的＋：禁點
+    shot: r3_cons2.png
+    box: [1664, 44, 1700, 80]
+    roi: [1380, 30, 1720, 95]
+  page_bag:                   # 背包任一分頁左上的小字「背包」（動機、消耗品……都有），讓回主畫面認得背包
+    shot: r3_bag2.png
+    box: [110, 40, 150, 62]
+    roi: [30, 25, 300, 105]
+  mail_claim_all:             # 亮起的「領取全部」：金底黑字，和灰版完全不同。2026-12-24 實機截圖
+    shot: d24_02_mail.png
+    box: [257, 955, 501, 1011]
+    roi: [200, 930, 560, 1040]
+  mail_done:                  # 灰色的「領取全部」（黑底灰字）：沒有信可領
+    shot: mail_page.png
+    box: [257, 955, 501, 1011]
+    roi: [200, 930, 560, 1040]
+  det_tasks:                  # 「行錄」分頁圖示（取自未選取的樣子）
+    shot: detective_tasks.png
+    box: [770, 38, 826, 92]
+    roi: [740, 25, 860, 105]
+  det_track:                  # 「紀事」分頁圖示
+    shot: detective_page.png
+    box: [860, 38, 916, 92]
+    roi: [830, 25, 950, 105]
+  # ---- 禁點區（會正常出現，但任何點擊都不可與它們重疊） ----
+  forbid_shop:
+    shot: menu.png
+    box: [1086, 407, 1296, 503]
+    roi: [1060, 380, 1330, 530]
+  forbid_break:
+    shot: menu.png
+    box: [1308, 407, 1406, 503]
+    roi: [1280, 380, 1430, 530]
+  forbid_level_buy:           # 等級購買
+    shot: detective_page.png
+    box: [1290, 254, 1470, 294]
+    roi: [1000, 230, 1900, 320]
+  forbid_beacon:              # 解鎖「真理的信標」
+    shot: detective_page.png
+    box: [1576, 962, 1874, 1018]
+    roi: [1500, 930, 1900, 1050]
+  forbid_delete_read:         # 刪除已讀
+    shot: mail_page.png
+    box: [66, 955, 238, 1011]
+    roi: [30, 930, 330, 1040]
+  forbid_delete:              # 刪除
+    shot: mail_page.png
+    box: [1526, 955, 1846, 1011]
+    roi: [1450, 930, 1900, 1040]
+  forbid_click_goto:          # 信件裡的「點選前往」
+    shot: mail_page.png
+    box: [646, 716, 900, 757]
+    roi: [600, 690, 1850, 790]
+  forbid_goto:                # 卡片上的「前往」（階段計畫頁，不再做階段計畫，但仍是禁點區）
+    shot: plan_page.png
+    box: [200, 828, 275, 860]
+    roi: [60, 780, 1900, 900]
+  forbid_assist:              # 地產頁右上「協助完成，可領取獎勵」的文字區（禁點；只有旁邊的圓形入口 assist_entry 在協助步驟可點）
+    shot: claim_popup.png
+    box: [1574, 156, 1776, 184]
+    roi: [1480, 100, 1900, 250]
+  assist_text:                # 入口必須同時看到這行文字才點圓形圖示
+    shot: claim_popup.png
+    box: [1574, 156, 1776, 184]
+    roi: [1480, 100, 1900, 250]
+  assist_entry:               # 文字右邊的圓形圖示（不含紅點與數字）
+    shot: assist_before.png
+    box: [1810, 142, 1866, 192]
+    roi: [1740, 100, 1900, 240]
+  assist_report:              # 全螢幕「協助報告」標題
+    shot: assist_page.png
+    box: [895, 225, 1022, 260]
+    roi: [800, 195, 1120, 285]
+  assist_again:               # 「一鍵協助」按鈕（設定 assist_again 開啟才會點；平常是禁點區）
+    shot: assist_page.png
+    box: [1056, 962, 1372, 1016]
+    roi: [1000, 930, 1450, 1040]
+  forbid_assist_again:
+    shot: assist_page.png
+    box: [1056, 962, 1372, 1016]
+    roi: [1000, 930, 1450, 1040]
+  forbid_det_goto:            # 紀事列右側黑底亮字的「前往」（長得像領取鈕，絕不能點）
+    shot: detective2_week_ready.png
+    box: [1594, 640, 1784, 686]
+    roi: [1500, 380, 1830, 830]
+  page_assist_overview:       # 誤入的「協助總覽」：認得但不操作，按一次 Esc 會回地產頁
+    shot: again_open.png
+    box: [110, 66, 208, 92]
+    roi: [30, 30, 300, 110]
+  forbid_assist_btn:          # 協助總覽裡兩列黑底的「協助」鈕
+    shot: again_open.png
+    box: [1576, 292, 1820, 348]
+    roi: [1500, 250, 1900, 560]
+  forbid_assist_salon:        # 協助總覽的「流動沙龍」分頁
+    shot: again_open.png
+    box: [290, 134, 524, 168]
+    roi: [250, 110, 600, 190]
+  # ---- 偵探行令（第十二次更新）：紅點決定看哪一頁，快速收取每頁最多點一次 ----
+  det_quick:                  # 紀事頁右下黑底「快速收取」（有東西可領才出現，點一次領該頁全部）
+    shot: det3_tasks.png
+    box: [1256, 962, 1556, 1018]
+    roi: [1200, 930, 1570, 1050]
+  det_tab_day:                # 左側「當日紀事」分頁標題（取自未選取的樣子）
+    shot: det3_week.png
+    box: [148, 438, 250, 468]
+    roi: [100, 400, 330, 510]
+  det_tab_week:               # 「本週紀事」
+    shot: det3_tasks.png
+    box: [148, 534, 250, 564]
+    roi: [100, 500, 330, 606]
+  det_tab_season:             # 「本期紀事」
+    shot: det3_tasks.png
+    box: [148, 630, 250, 660]
+    roi: [100, 596, 330, 700]
+  # ---- 實領後的截圖（第十三次更新） ----
+  popup_reward:               # 「已獲得」視窗標題（只裁文字，背景會變）
+    shot: claim2_track_after2.png
+    box: [905, 218, 1015, 252]
+    roi: [780, 180, 1140, 280]
+  popup_close:                # 「點按空白區域關閉」（只當標記；關視窗用 Esc，不點它）
+    shot: claim2_track_after2.png
+    box: [870, 978, 1050, 1006]
+    roi: [780, 940, 1140, 1040]
+  det_levelup:                # 快速收取後短暫出現的「行錄等級提升」動畫（認得、只等待）
+    shot: claim2_after.png
+    box: [790, 608, 1000, 648]
+    roi: [700, 560, 1250, 700]
+  # ---- 通用危險畫面（第十四次更新）：取消＋確定成對出現的確認窗 ----
+  danger_cancel:
+    shot: coffee_refill.png
+    box: [765, 750, 812, 778]
+    roi: [400, 600, 1520, 900]
+  danger_confirm:
+    shot: coffee_refill.png
+    box: [1108, 750, 1155, 778]
+    roi: [400, 600, 1520, 900]
+  # ---- 使用消耗品（2026-12-22 實機截圖 r4_*） ----
+  roam_row_consume:           # 城中漫遊「使用任意1個消耗品」那一列的文字
+    shot: r4_roam2.png
+    box: [545, 488, 752, 518]
+    roi: [480, 280, 1100, 870]
+  consume_pick_cancel:        # 選角色視窗的「取消」（只當標記，不點）
+    shot: r4_use.png
+    box: [765, 750, 812, 778]
+    roi: [630, 700, 950, 830]
+  consume_pick_ok:            # 選角色視窗的「確定」
+    shot: r4_use.png
+    box: [1108, 750, 1155, 778]
+    roi: [960, 700, 1300, 830]
+  consume_pick_hint:          # 選角色視窗說明開頭「指定角色」（只當標記；空閒行程補充也有同位置的取消／確定，靠它區分）
+    shot: r4_use.png
+    box: [822, 569, 912, 595]
+    roi: [780, 540, 1000, 625]
+  consume_buff_hint:          # 全隊加成視窗（啤酒之類）說明開頭「全隊所有角色」（只當標記；取消／確定和選角色視窗同位置）
+    shot: d23_34_beer_window.png
+    box: [676, 588, 798, 616]
+    roi: [560, 565, 1360, 640]
+  consume_hpfull_text:        # 血量已滿提示的文字（去掉前面會變的角色名；只當標記）
+    shot: r4_used.png
+    box: [858, 513, 1180, 545]
+    roi: [600, 480, 1320, 580]
+  consume_hpfull_ok:          # 血量已滿提示的「確定」
+    shot: r4_used.png
+    box: [1108, 628, 1155, 656]
+    roi: [960, 590, 1300, 700]
