@@ -10,7 +10,7 @@ import yaml
 
 from sc_eyes import HERE, read_image
 from sc_digits import Clues, Digits, Points
-from sc_ocr import digits, fraction, number
+from sc_ocr import FIX, digits, fraction, number
 from sc_score import DATA, Card, Informant, base_value
 
 MID, PITCH, WIDTH = 969.5, 110.4, 111          # 手牌中線、間距、牌寬
@@ -101,7 +101,7 @@ class Reader:
     def __init__(self, ocr):
         self.ocr, self.glyphs, self.spread, self.clues = ocr, {}, {}, Clues()
         seen = yaml.safe_load((HERE / "digits_seen.yaml").read_text(encoding="utf-8"))
-        self.nums, self.tags, self.swap = (kind([(read_image(HERE / "shots" / a), b, c) for a, b, c in seen[k]])
+        self.nums, self.tags, self.swap = (kind([(read_image(HERE / ("templates" if a.startswith("digit_") else "shots") / a), b, c) for a, b, c in seen[k]])
                                 for k, kind in (("points", Points), ("prices", Digits), ("reroll", Digits)))
         for shot, text in yaml.safe_load((HERE / "cards_seen.yaml").read_text(encoding="utf-8")).items():
             img, cards = read_image(HERE / "shots" / shot), text.split()
@@ -195,8 +195,10 @@ class Reader:
         if k in ("round", "count", "deck", "owned"):
             f, top = fraction(text), {"round": 30, "count": 11, "deck": 99, "owned": 9}[k]
             return f if f and f[0] <= top and f[1] <= top and (k == "count" or f[0] <= f[1]) and (k != "count" or f[0] >= 1) else None
-        n = number(re.split("[:：方]", text)[-1])
-        return None if n is None or (k in ("plays", "discards") and n > 12) else n
+        if k in ("plays", "discards"):                          # 只認括號裡的：按鈕的邊會被讀成「1棄牌(3)」
+            m = re.search(r"\((\d{1,2})(?!\d)", text.translate(FIX))
+            return int(m[1]) if m and int(m[1]) <= 12 else None
+        return number(re.split("[:：方]", text)[-1])
 
     @staticmethod
     def far(text):
@@ -220,12 +222,17 @@ class Reader:
             for d, zoom in ((-20, 4.0), (0, 4.0), (16, 3.0), (30, 3.0), (-20, 3.0)):
                 if v.get(k) is None:
                     v[k] = self._field(k, self.ocr.rows(img, [(x0 + d, y0 - 2, x1 + d // 2, y1 + 2)], zoom)[0])
+        for k in ("plays", "discards"):
+            x0, y0, x1, y1 = BOX[k]
+            for d, zoom in ((-16, 2.5), (16, 3.0), (30, 2.0), (-30, 4.0), (8, 4.0)):
+                if v.get(k) is None:
+                    v[k] = self._field(k, self.ocr.rows(img, [(x0 + d, y0 + 2, x1 - d, y1 - 2)], zoom)[0])
         if v["round"] is None and hint and re.sub(r".*/|\D", "", t["round"]) in ("", str(hint[1])):
             v["round"] = hint
         if (n := self.clues.read(img, BOX["clues"])) is not None:       # 字樣比文字辨識準：12 曾被讀成 72
             v["clues"] = n
         for k, n in self.points(img).items():
-            v[k] = n
+            v[k] = v[k] if n is None and v[k] is not None and self.nums.agrees(img, BOX[k], v[k]) else n       # 字樣差一點：和文字辨識一樣才算
         lost = [f"{k}「{t[k]}」" for k in BOX if v[k] is None and k != "deck"]       # 牌堆張數只供參考
         if lost:
             raise Unreadable("讀不到 " + "、".join(lost))
@@ -318,6 +325,11 @@ class Reader:
                 prices[i] = 0
         for i in full:
             (x, y), name = CELLS[i], v[i]
+            for zoom in (2.0, 2.5, 1.5, 3.0):                   # 幾格疊在一起讀，字會混到隔壁（博愛＋苦修→博苦愛修）：不是商品的名字就單獨重讀
+                if exact_name(name):
+                    break
+                one = re.sub(r"[^\u4e00-\u9fff]", "", self.ocr.rows(img, [boxes[i]], zoom)[0])
+                name = one if exact_name(one) or len(name) > 4 else name or one
             for zoom in (1.5, 2.0, 2.5, 3.0):                   # 名稱單獨讀不到：連同說明一起讀，取最上面那行
                 if name:
                     break
@@ -375,11 +387,13 @@ class Reader:
 
     @staticmethod
     def item(cell, name, price, body):
-        name = re.sub(r"[^\u4e00-\u9fff]", "", name).translate(str.maketrans("品錬鋉煉鎮", "晶鍊鍊鍊鎖"))        # 「結晶」常被讀成「結品」、「枷鎖」讀成「枷鎮」
-        name = ALIAS.get(name, name)
+        name = plain_name(name)
         pools = {"informant": DATA["informants"], "lager": DATA["lagers"], "seal": DATA["seals"]}
-        near = difflib.get_close_matches(name, [n for p in pools.values() for n in p], 1, 0.6)
-        near = near or by_text(body)                             # 名稱讀不清楚：用效果原文認
+        near = [name] if exact_name(name) else by_text(body)     # 名稱讀不清楚：先用效果原文認，再找最像的名字
+        if not near:
+            like = difflib.get_close_matches(name, [n for p in pools.values() for n in p], 2, 0.6)
+            same = [difflib.SequenceMatcher(None, n, name).ratio() for n in like]
+            near = [] if len(like) == 2 and same[0] == same[1] else like[:1]      # 兩個一樣像（各種「○○之冠」）就當不認得
         kind = next((k for k, p in pools.items() if near and near[0] in p), "unknown")
         fate = kind == "informant" and bool(re.search("無法賣|宿命|宿叩", body))       # 「宿命」會被讀成「宿叩」
         enchant = next((e for e in DATA["enchants"] if e != "宿命" and e in body), "宿命" if fate else None) if kind == "informant" else None
@@ -388,6 +402,16 @@ class Reader:
 
 def _plain(text):
     return re.sub(r"[^\u4e00-\u9fff\d]", "", re.split("目前(?:可信度|傳聞)|[恐狡愉狂]\\S[:：]|[:：]無法賣", text)[0])
+
+
+def plain_name(name):
+    """只留中文字，並換掉固定會讀錯的字：「結晶」常被讀成「結品」、「枷鎖」讀成「枷鎮」。"""
+    name = re.sub(r"[^\u4e00-\u9fff]", "", name).translate(str.maketrans("品錬鋉煉鎮", "晶鍊鍊鍊鎖"))
+    return ALIAS.get(name, name)
+
+
+def exact_name(name):
+    return any(plain_name(name) in DATA[k] for k in ("informants", "lagers", "seals"))
 
 
 def by_text(body):

@@ -6,17 +6,19 @@ import numpy as np
 
 SIZE = (30, 40)                     # 字樣統一的寬、高
 MIN_SCORE, MIN_LEAD = 0.80, 0.04
+LEFT = 0.55                         # 讀完後左邊那一格的像似度：空白和冒號最高 0.38，沒認出來的數字最低 0.64
 TALL = (9, 22)                      # 數字在畫面上的高度範圍（像素）
 
 
-def _parts(img, box, wide=False):
-    """框裡由左到右的亮字塊：[(x0, x1, 高, 字樣)]。wide：黏在一起的好幾個字（84）和筆畫斷掉的碎塊也算，只用來找最右邊在哪裡。"""
+def _parts(img, box, wide=False, cut_at=0.5):
+    """框裡由左到右的亮字塊：[(x0, x1, 高, 字樣)]。wide：黏在一起的好幾個字（84）和筆畫斷掉的碎塊也算，只用來找最右邊在哪裡。
+    cut_at：亮到什麼程度算是字，越小筆畫越粗。"""
     x0, y0, x1, y1 = box
     gray = cv2.resize(img[y0:y1, x0:x1].min(axis=2), None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
     lo, hi = np.percentile(gray, 30), np.percentile(gray, 99.7)
     if hi - lo < 50:
         return []
-    mask = (gray > lo + 0.5 * (hi - lo)).astype(np.uint8)
+    mask = (gray > lo + cut_at * (hi - lo)).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(mask)
     out = []
     for i in range(1, n):
@@ -48,9 +50,14 @@ class Digits:
                 self.known.setdefault(d, []).append(p[3])
 
     def read(self, img, box):
-        """框裡最右邊那串數字；有任何一個字不確定就 None。"""
+        """框裡最右邊那串數字；有任何一個字不確定就 None。2K、4K 縮小後筆畫會變細、斷掉，所以筆畫切粗一點也各讀一次，門檻一樣；
+        讀到的要都相同。單獨一個 1 不算：斷掉的 3 右半邊會像 1，價格也沒看過 1。"""
+        got = {n for cut_at in (0.5, 0.4, 0.32) if (n := self._scan(img, box, cut_at)) is not None}
+        return got.pop() if len(got) == 1 and got != {1} else None
+
+    def _scan(self, img, box, cut_at):
         text, edge, height = "", None, None
-        for x0, x1, h, glyph in reversed(_parts(img, box)):
+        for x0, x1, h, glyph in reversed(_parts(img, box, cut_at=cut_at)):
             if edge is not None and (edge - x1 > 9 or abs(h - height) > 2.5):       # 隔太遠或大小不同：不是同一串
                 break
             rank = sorted(((max(_like(glyph, k) for k in ks), d) for d, ks in self.known.items()), reverse=True)
@@ -62,6 +69,7 @@ class Digits:
         return int(text) if text else None
 
 HALF = 4.7                          # 半個數字寬
+TALL_SLACK = 3                      # 上下容許差幾格（放大三倍後，3 格是 1 像素）
 PITCH = 11                          # 「我方：1500」那排是等寬數字，每格 11 像素
 
 
@@ -87,31 +95,75 @@ class Points:
         return gray, (a + b) / 2 if h >= TALL[0] and b - a <= h * 1.1 else b - HALF      # 黏住或斷掉的字：從右緣往回推半個字
 
     @staticmethod
-    def _cell(strip, center, grow=0):
+    def _cell(strip, center, grow=0, tall=0):
         a = round(center * 3) - 16 - grow
-        return strip[6:-6, max(0, a):a + 32 + 2 * grow] if a + 32 > 0 else strip[:0, :0]
+        return strip[6 - tall:len(strip) - 6 + tall, max(0, a):a + 32 + 2 * grow] if a + 32 > 0 else strip[:0, :0]
+
+    def _rank(self, area):
+        """這一格最像哪個數字：[(相似度, 數字, 左右偏多少)]，最像的在前面。"""
+        rank = []
+        for d, ks in self.known.items():
+            hits = [cv2.minMaxLoc(cv2.matchTemplate(area, k, cv2.TM_CCOEFF_NORMED))[1::2] for k in ks if k.shape[1] == 32]
+            s, at = max(hits, key=lambda h: h[0])
+            rank.append((s, d, at[0] - 5))
+        return sorted(rank, reverse=True)
+
+    @staticmethod
+    def _beside(img, box, center):
+        """最左邊那個數字的左邊，緊貼著別的字嗎（分數放大的動畫中，421 只對得上 1）。冒號離數字有 20 像素。"""
+        left = center + PITCH - HALF
+        return any(h >= TALL[0] and a < left - 1.5 and b > left - 13 for a, b, h, _ in _parts(img, box, wide=True))
+
+    def _more(self, strip, center):
+        """讀完的數字左邊還有像數字的字嗎（155,534 會在逗號停下，只讀到 534）。"""
+        near = self._cell(strip, center, 5, TALL_SLACK)
+        if near.shape[1] >= 32 and near.std() >= 8 and self._rank(near)[0][0] > LEFT:
+            return True
+        end = round(center * 3) + 16
+        area = strip[6 - TALL_SLACK:len(strip) - 6 + TALL_SLACK, max(0, end - 32 - 3 * PITCH):max(0, end)]
+        return area.shape[1] >= 32 and area.std() >= 8 and self._rank(area)[0][0] > 0.75
 
     def read(self, img, box):
+        """2K、4K 縮成 1920x1080 後，字會上下差不到一個像素，所以容許偏移再讀一次，門檻一樣。
+        原本讀不到、或只讀到後半段（1120 讀成 0）時才用第二次的，其他照原本的。"""
+        n, again = self._scan(img, box), self._scan(img, box, TALL_SLACK)
+        return again if n is None or again is not None and str(again).endswith(str(n)) else n
+
+    def _scan(self, img, box, tall=0):
         strip, center = self._strip(img, box)
         text = ""
         while center is not None and center > PITCH / 2:
-            area = self._cell(strip, center, 5)
+            area = self._cell(strip, center, 5, tall)
             if area.shape[1] < 32 or area.std() < 8:
                 break
-            rank = []
-            for d, ks in self.known.items():
-                hits = [cv2.minMaxLoc(cv2.matchTemplate(area, k, cv2.TM_CCOEFF_NORMED))[1::2] for k in ks if k.shape[1] == 32]
-                s, at = max(hits, key=lambda h: h[0])
-                rank.append((s, d, at[0] - 5))
-            rank.sort(reverse=True)
+            rank = self._rank(area)
             if rank[0][0] < 0.80:
-                if not text or rank[0][0] > 0.72:           # 最右邊就認不出，或像數字又不確定：整串不算
+                if not text or rank[0][0] > LEFT:           # 最右邊就認不出，或左邊還有像數字的字：整串不算
                     return None
                 break                                        # 碰到冒號、中文字：讀完了
             if rank[0][0] - rank[1][0] < 0.03:
                 return None
             text, center = rank[0][1] + text, center + (rank[0][2] if not text else rank[0][2] * 0.5) / 3 - PITCH
+        if tall and text and (self._beside(img, box, center) or self._more(strip, center)):
+            return None
         return int(text) if text and (text == "0" or text[0] != "0") else None
+
+    def agrees(self, img, box, number):
+        """文字辨識讀到 number，字樣也這樣認為嗎：每一格最像的都要是那個數字，而且左邊沒有漏掉的字。
+        兩種讀法互相核對，所以每個字的門檻可以低一點。"""
+        strip, center = self._strip(img, box)
+        text = str(number)
+        for i, d in enumerate(reversed(text)):
+            if center is None or center <= PITCH / 2:
+                return False
+            area = self._cell(strip, center, 5, TALL_SLACK)
+            if area.shape[1] < 32 or area.std() < 8:
+                return False
+            rank = self._rank(area)
+            if rank[0][1] != d or rank[0][0] < 0.72 or rank[0][0] - rank[1][0] < 0.08:
+                return False
+            center += (rank[0][2] * (0.5 if i else 1)) / 3 - PITCH
+        return not self._more(strip, center) and not self._beside(img, box, center)
 
 
 class Clues:
