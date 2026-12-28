@@ -5,6 +5,7 @@
 - 鍵盤只會按空白鍵，和看到「F｜咖啡工坊」提示時的 F。
 - 滑鼠只能點 ALLOWED 裡的區域。左上角離開門、體力加號、「空閒行程補充」的確定都不在裡面。
 """
+import contextlib
 import ctypes
 import math
 import os
@@ -55,6 +56,44 @@ ALLOWED = {
     "nav_fast_travel": (1400, 940, 1840, 1040), # 地圖右下的「快速移動」
 }
 BLANK = (780, 810, 360, 120)           # 點空白處時用的範圍 (x, y, w, h)，在 blank 區裡面
+
+
+ABOVE_NORMAL = 0x8000
+AHEAD = (ABOVE_NORMAL, 0x80, 0x100)              # 已經是高於一般、高、即時：不用動
+
+
+def _priority(value=None):
+    """讀（或改）自己這個程式的優先權。不碰別的程式。"""
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.GetCurrentProcess.restype = ctypes.c_void_p
+    k.GetPriorityClass.argtypes, k.SetPriorityClass.argtypes = [ctypes.c_void_p], [ctypes.c_void_p, wintypes.DWORD]
+    got = k.GetPriorityClass(k.GetCurrentProcess()) if value is None else k.SetPriorityClass(k.GetCurrentProcess(), value)
+    if not got:
+        raise OSError(f"錯誤碼 {ctypes.get_last_error()}")
+    return got
+
+
+@contextlib.contextmanager
+def ahead(on, log):
+    """on 時，這段期間讓自己比一般程式先用到 CPU，離開時（做完、停止、出錯）一定改回來。回報有沒有成功；調不了就照常執行。"""
+    old = None
+    if on:
+        try:
+            old = _priority()
+            if old not in AHEAD:
+                _priority(ABOVE_NORMAL)
+            log("電腦很忙時優先執行：已打開，做完會改回來")
+        except Exception as e:
+            old = None
+            log(f"電腦很忙時優先執行：調整不了（{e}），照一般方式執行")
+    try:
+        yield old is not None
+    finally:
+        if old is not None and old not in AHEAD:
+            try:
+                _priority(old)
+            except Exception as e:
+                log(f"優先權沒有改回來（{e}），關掉工具就會恢復")
 
 
 class GameError(Exception):

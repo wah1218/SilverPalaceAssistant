@@ -15,6 +15,7 @@ DEFAULTS = {
     "until_low": False,          # True = 不限局數，做到空閒行程不夠領獎為止
     "dry_run": True,
     "auto_travel": True,         # 不在咖啡機前時，從大世界自己走過去（Esc → 城中動向 → 萬能事務 → 咖啡工坊 → 快速移動 → 往前走）
+    "busy_first": False,         # 電腦很忙時優先執行：做咖啡期間，把自己這個程式的優先權調到「高於一般」
     "theme": "dark",
     "ui_scale": 1.0,             # 介面大小（文字和元件一起縮放，1 = 100%）
     "unfolded": {"status": True, "delay": False, "click": False, "match": False, "gauge": False, "timeout": False},     # 哪幾塊是展開的（status 是主頁的執行狀況）

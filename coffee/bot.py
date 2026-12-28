@@ -11,8 +11,9 @@ from pathlib import Path
 
 import cv2
 
+import meter
 import vision
-from game import BLANK, NotReady, Stopped
+from game import BLANK, NotReady, Stopped, ahead
 from vision import NAMES, PAGE
 
 LOGS = Path(__file__).resolve().parent / "logs"
@@ -115,6 +116,7 @@ class Bot:
         self.target, self.served, self.asked, self.cup_t0 = None, 0, {}, None
         self.page_t0 = None              # 停在同一頁（Step1／Step2）從什麼時候開始
         self.unsure_t0 = None            # 這張訂單從什麼時候開始有認不出的圖示
+        self.meter = meter.Meter(log, lambda: time.monotonic())      # 每一步花多久，只寫紀錄
 
     # ---- 共用 ----
     def look(self, with_panel=True):
@@ -123,9 +125,13 @@ class Bot:
             if not waiting:
                 self.log("遊戲不在前景，暫停中，切回遊戲就會繼續")
                 waiting = True
+                self.meter.paused()
             self.game.sleep(0.3)
+        t0 = time.monotonic()
         img = self.game.grab()
+        t1 = time.monotonic()
         sc = self.eyes.classify(img, with_panel)
+        self.meter.look(t0, t1, time.monotonic(), sc)
         self.emit("status", {"step": STEP_NAME[sc.kind], "timer": sc.timer})
         return img, sc
 
@@ -208,6 +214,10 @@ class Bot:
     def run(self):
         if self.cfg["dry_run"]:
             return self.watch()
+        with ahead(self.cfg.get("busy_first"), self.log) as self.meter.first:
+            return self._run()
+
+    def _run(self):
         if not self.open():
             return
         until = self.cfg["until_low"]                # 不限局數，做到空閒行程不夠領獎
@@ -432,6 +442,13 @@ class Bot:
 
     def play(self):
         """做到時間結束。回傳結算畫面的種類、"lobby"（直接回大廳），或 False（停止）。"""
+        self.meter.begin(self.game)
+        try:
+            return self._play()
+        finally:
+            self.meter.finish()
+
+    def _play(self):
         self.target, lost, seen = None, None, set()
         self.sent, self.cup_t0 = False, None
         while True:
@@ -441,7 +458,12 @@ class Bot:
             if sc.kind in ("step1", "step2", "gauge"):
                 lost = None
                 try:
-                    (self.do_gauge if sc.kind == "gauge" else self.do_page)(img, sc)
+                    if sc.kind == "gauge":
+                        t0 = time.monotonic()
+                        self.do_gauge(img, sc)
+                        self.meter.gauge(t0, time.monotonic())
+                    else:
+                        self.do_page(img, sc)
                 except NotReady as e:
                     self.log(str(e))
                 continue
@@ -523,7 +545,9 @@ class Bot:
                 o = again = ahead
             else:
                 late = self.unsure_t0 is not None and time.monotonic() - self.unsure_t0 > REREAD
+                t0 = time.monotonic()
                 o = self.read_order(img, ask=late)
+                self.meter.read(t0, time.monotonic(), "沒看到訂單" if not o else "圖示不確定" if not o.certain and not late else None)
             if not o:
                 self.unsure_t0 = None
                 return
@@ -543,6 +567,7 @@ class Bot:
             img = img2
             again = self.read_order(img, ask=late) if moved else o     # 沒動就不用再比對一次（省約 0.16 秒）
             if not again or o.items != again.items:
+                self.meter.read(t0, time.monotonic(), "訂單還在移動")
                 return
         if step == "step1" or self.target is None:
             if not again.certain:
@@ -550,6 +575,8 @@ class Bot:
             if not again.items:
                 return
             self.unsure_t0 = None
+            if step == "step1":
+                self.meter.ready()
             if self.target != again.items:
                 self.target = again.items
                 self.emit("order", [s.item for s in again.slots])
@@ -566,8 +593,12 @@ class Bot:
             self.log.event(step, img, wanted=[], selected=[k for k, i in sc.panel.items() if i.selected], missing=[])
             self.page_t0 = None
             self.game.space()
+            self.meter.press()
             self.sent = True
-            self.wait(lambda s: s.kind != step, self.cfg["timeout"]["step_change"], 0.05)
+            ok = self.wait(lambda s: s.kind != step, self.cfg["timeout"]["step_change"], 0.05)[2]
+            self.meter.sent(step, ok)
+            if not ok:
+                self.log("按了空白鍵但沒有換頁，重新檢查")
             return
         self.page_t0 = self.page_t0 or time.monotonic()
         # 卡太久就按空白鍵往下走；只用在 Step2，Step1 是第一頁，一定要選好才走
@@ -598,8 +629,10 @@ class Bot:
             self.log(f"這一頁卡超過 {self.cfg['timeout']['page_stuck']:g} 秒，直接按空白鍵往下走")
         self.page_t0 = None
         self.game.space()
+        self.meter.press()
         self.sent = step == "step2"
         _, now, ok = self.wait(lambda s: s.kind != step, self.cfg["timeout"]["step_change"], 0.05)
+        self.meter.sent(step, ok)
         if not ok:
             self.log("按了空白鍵但沒有換頁，重新檢查")
 
