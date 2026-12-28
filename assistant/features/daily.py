@@ -7,18 +7,23 @@ from PySide6.QtWidgets import QVBoxLayout
 import daily_flow
 import daily_session
 import daily_vision
+import sp_card
 import sp_motion
 import sp_settings
 import theme
 from sp_motion import Card
 from theme import Switch, label, px
 
-from .base import Feature, values_row
+from .base import CannotStart, Feature, values_row
 
 NOTES = {"estate": "領「目前可領取」的收益", "assist": "領協助完成的獎勵", "mail": "領取全部郵件", "signin": "十四日推演逐張領",
          "detective": "先領紀事、再領行錄", "consume": "有這個任務才做；會用掉一個綠底消耗品",
          "roam": "領清單和進度禮物，固定最後做"}
 BEFORE_USE = "停在使用之前"
+# 月卡不是每日的項目，是每個功能開始前都會做的事（見 sp_card）；開關和「介面設定」的是同一個
+CARD, CARD_TITLE = "month_card", "月卡"
+CARD_NOTE = "有買月卡時，先領今天的，再做下面的項目。咖啡工坊、紅藤秘弈、一鍵自動化開始前也會先領"
+CARD_GOT, CARD_NONE, CARD_HALF = "已領到今天的月卡", "沒有跳出月卡畫面，不用領", "月卡還沒領完就停了，請看一下遊戲畫面"
 
 
 def outcome(r):
@@ -81,6 +86,46 @@ class Daily(Feature):
 
     def reset_live(self):
         self.step, self.results, self.why = "—", {}, {}
+        self.card, self.card_seen, self.card_on = ("", ""), False, self.app.cfg[CARD]      # 月卡的 (短字, 那句話)
+
+    def prepare(self):
+        changed = super().prepare()
+        if not self.selected():
+            raise CannotStart("至少打開一項月卡以外的獎勵才能開始；月卡是開始前順便領的")
+        return changed
+
+    # ---- 月卡 ----
+    def see_card(self, text):
+        """從執行中說的話知道月卡領了沒。一鍵自動化時，可能在前面的功能就領了。"""
+        if sp_card.DONE in text:
+            self.card = daily_flow.OK, CARD_GOT
+        elif sp_card.SEEN in text:
+            self.card_seen = True
+        else:
+            return
+        if "live.step" in self.widgets:
+            self.show_live()
+
+    def finish(self):
+        """跑完了還沒有月卡的消息：真的看過大世界才說沒跳出來，看到了卻沒領完就請使用者看一下。"""
+        if self.card_on and not self.card[0]:
+            if self.card_seen:
+                self.card = daily_flow.UNSURE, CARD_HALF
+            elif {daily_flow.OK, daily_flow.DONE, daily_flow.COOL} & set(self.results.values()):
+                self.card = daily_flow.DONE, CARD_NONE
+        super().finish()
+
+    def card_lines(self):
+        """要寫進結果的月卡那一句 [(名稱, 那句話)]。沒跳出來的不寫，沒買月卡的人才不會每天看到。"""
+        return [(CARD_TITLE, self.card[1])] if self.card[0] and self.card[0] != daily_flow.DONE else []
+
+    def values(self):
+        now, default = super().values()
+        return ({**now, CARD: self.app.cfg[CARD]}, {**default, CARD: sp_settings.DEFAULTS[CARD]}) if default else (now, default)
+
+    def put_values(self, values):
+        self.app.remember(CARD, values[CARD])
+        super().put_values({k: v for k, v in values.items() if k != CARD})
 
     def reload(self):
         changed = super().reload()
@@ -97,18 +142,13 @@ class Daily(Feature):
         return [k for k in daily_settings.ITEM_KEYS if self.cfg["items"][k]]
 
     def options(self):
-        rows = [label("要領的項目", "section")]
+        card = self.widgets["card"] = Switch(self.app.cfg[CARD], CARD_TITLE)
+        card.toggled.connect(lambda on: self.app.remember(CARD, on))
+        rows = [label("要領的項目", "section"), self.item_row(CARD, CARD_TITLE, CARD_NOTE, card)]
         for key in daily_settings.ITEM_KEYS:
             sw = self.widgets[f"item.{key}"] = Switch(self.cfg["items"][key], daily_flow.TITLES[key])
             sw.toggled.connect(lambda on, k=key: self.change_item(k, on))
-            res = self.widgets[f"result.{key}"] = label("", "value")
-            res.setFixedWidth(px(112))                    # 字出現、消失時，旁邊不會跳
-            res.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            line = row(daily_flow.TITLES[key], "", res, sw)
-            says = self.widgets[f"says.{key}"] = label(NOTES.get(key, ""), "muted", True)      # 跑完後換成結果的那句話
-            line.itemAt(0).layout().addWidget(says)
-            rows.append(line)
-            self.locked.append(sw)
+            rows.append(self.item_row(key, daily_flow.TITLES[key], NOTES.get(key, ""), sw))
             if key == "assist":
                 again = self.widgets["again"] = Switch(self.cfg["assist_again"], "再按一次「一鍵協助」")
                 again.toggled.connect(lambda on: self.change("assist_again", on))
@@ -120,6 +160,17 @@ class Daily(Feature):
         self.missing = label("", "muted", True)
         self.show_missing()
         return [Card(*rows), Card(row("模擬模式", "只看畫面、說明會點什麼，請自己在遊戲裡翻頁", dry), self.missing)]
+
+    def item_row(self, key, title, note, sw):
+        """一項獎勵：名稱、說明（跑完後換成結果的那句話）、結果短字、開關。"""
+        res = self.widgets[f"result.{key}"] = label("", "value")
+        res.setFixedWidth(px(112))                        # 字出現、消失時，旁邊不會跳
+        res.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        line = row(title, "", res, sw)
+        says = self.widgets[f"says.{key}"] = label(note, "muted", True)
+        line.itemAt(0).layout().addWidget(says)
+        self.locked.append(sw)
+        return line
 
     def change_item(self, key, on):
         self.change(f"items.{key}", on)
@@ -162,8 +213,12 @@ class Daily(Feature):
     def show_live(self):
         self.widgets["live.step"].setText(self.step)
         self.widgets["live.count"].setText(f"{list(self.results.values()).count(daily_flow.OK)} 項" if self.results else "—")
-        self.widgets["live.results"].setText("\n".join(
-            f"{daily_flow.TITLES[k]}：{sentence(s, self.why[k])}" for k, s in self.results.items()) or "—")
+        self.widgets["live.results"].setText("\n".join([f"{t}：{s}" for t, s in self.card_lines()] + [
+            f"{daily_flow.TITLES[k]}：{sentence(s, self.why[k])}" for k, s in self.results.items()]) or "—")
+        if (w := self.widgets.get(f"result.{CARD}")) is not None:
+            short, says = ("", "") if self.faded else self.card
+            w.setText(short)
+            self.widgets[f"says.{CARD}"].setText(says or CARD_NOTE)
         for key in daily_settings.ITEM_KEYS:
             if (w := self.widgets.get(f"result.{key}")) is not None:
                 s, says = "" if self.faded else self.results.get(key, ""), self.widgets[f"says.{key}"]
@@ -184,11 +239,13 @@ class Daily(Feature):
         seen = list(self.results.values())
         got, none, wait = (seen.count(s) for s in (daily_flow.OK, daily_flow.DONE, daily_flow.COOL))
         text = "，".join(x for x in (f"領到 {got} 項" if got else "", f"{none} 項現在沒有東西可領" if none else "", f"{wait} 項還沒到時間" if wait else "") if x) or "沒有領到東西"
+        if self.card[0] == daily_flow.OK:
+            text = f"{CARD_GOT}；{text}"
         bad = [f"{daily_flow.TITLES[k]}：{sentence(s, self.why[k])}" for k, s in self.results.items() if s in (daily_flow.FAIL, daily_flow.UNSURE)]
         return text + ("。請看一下：\n" + "\n".join(bad) if bad else "")
 
     def entries(self):
-        return [(daily_flow.TITLES[k], sentence(s, self.why[k]), "") for k, s in self.results.items()]
+        return [(t, s, "") for t, s in self.card_lines()] + [(daily_flow.TITLES[k], sentence(s, self.why[k]), "") for k, s in self.results.items()]
 
     def begins(self, kind, data):
         return kind in ("status", "result")

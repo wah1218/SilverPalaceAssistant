@@ -18,7 +18,7 @@ from sp_motion import Card
 from theme import Button, Switch, label, px
 
 from .base import CannotStart, Feature, values_row
-from .daily import NOTES
+from .daily import CARD, CARD_TITLE, NOTES
 
 ORDER = ("coffee", "scarlet", "daily")                  # 每日一定最後
 AGAIN = "assist_again"
@@ -182,6 +182,9 @@ class Auto(Feature):
         go.clicked.connect(lambda: self.app.open_page(key))
         v.addLayout(row("其他設定" if key == "daily" else "局數和其他設定", {"coffee": "用咖啡工坊那一頁的設定；一定會自己從大世界走過去", "scarlet": "對手、難度、局數、領獎下限用紅藤秘弈那一頁的設定",
                                     "daily": "速度和辨識用每日領獎那一頁的設定"}[key], go))
+        if key == "daily":                              # 月卡只有一個開關，這裡只說明，不另外放
+            self.widgets["card"] = state = label("", "muted")
+            v.addLayout(row(CARD_TITLE, "整串開始前就會先領；開關在每日領獎那一頁", state))
         if not SUBS[key]:
             return Card(line, inside, spacing=8)
         every, none = Button("全部打開", width=104), Button("全部關閉", width=104)
@@ -271,6 +274,7 @@ class Auto(Feature):
         chain, plan = self.app.chain, self.plan()
         for key in ORDER:
             self.widgets[f"about.{key}"].setText(self.about(key) if self.on(key) else "這次不跑")
+        self.widgets["card"].setText("會先領" if self.app.cfg[CARD] else "不領")
         notify, sound = self.app.cfg["notify"], self.app.cfg["sound"]
         self.tell_note.setText("「介面設定」的電腦通知關著，現在都不會通知" if not notify else "「介面設定」的提示音關著，不會響" if not sound else "")
         sp_motion.shown(self.tell_note, bool(self.tell_note.text()))
