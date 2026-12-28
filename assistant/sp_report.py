@@ -16,7 +16,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import sp_card
 import sp_settings
+import sp_update
 
 FOLDER = sp_settings.HERE / "問題紀錄"
 ERRORS = sp_settings.ROOT / ".cache" / "assistant_runtime_error.txt"      # 介面本身的錯誤
@@ -121,7 +123,7 @@ def capture():
         left, top, w, h = g.rect()
         wide = w < 1 or h < 1 or not vision.is_16_9(w, h)
         if not g.ready():
-            return None, wide, "停住時遊戲不在最前面，沒有另外截圖"
+            return None, wide, f"停住時遊戲不在最前面，沒有另外截圖（遊戲畫面 {w}×{h}）"
         with mss.MSS() as s:
             img = np.array(s.grab({"left": left, "top": top, "width": w, "height": h}), dtype=np.uint8)[:, :, :3].copy()
         return img, wide, ""
@@ -142,8 +144,21 @@ def newest(folder, kinds, n):
     return sorted(files, key=lambda f: (f.stat().st_mtime, f.name))[-n:]
 
 
-def pack(title, why, logs, started, lines, request, shot):
-    """存成一包，回傳檔案位置。shot 是 capture() 的結果。"""
+def facts(img, where):
+    """找問題要先知道的幾件事：版本、停在哪一步、遊戲畫面多大、像不像月卡。"""
+    out = ["版本：" + ("、".join(f"{sp_update.PARTS[p]} {d['version']}" for p, d in sp_update.installed().items()) or "不知道"), f"停在哪一步：{where or '不知道'}"]
+    if img is None:
+        return out
+    h, w = img.shape[:2]
+    try:
+        card = "、".join(f"{k} {v:.2f}" for k, v in sp_card.scores(img).items()) + f"（要 {sp_card.SCORE} 才算認得）"
+    except Exception as e:                      # 量不出來不能影響存檔
+        card = f"量不出來：{e}"
+    return [*out, f"遊戲畫面：{w}×{h}（{'16:9' if abs(w / h - 16 / 9) < .02 else f'{w / h:.2f}:1，不是 16:9'}）", f"月卡畫面像似度：{card}"]
+
+
+def pack(title, why, logs, started, lines, request, shot, where=""):
+    """存成一包，回傳檔案位置。shot 是 capture() 的結果，where 是停在哪一步。"""
     img, wide, no_shot = shot
     FOLDER.mkdir(parents=True, exist_ok=True)
     now = datetime.now()
@@ -169,7 +184,7 @@ def pack(title, why, logs, started, lines, request, shot):
                     z.writestr(f"紀錄/{f.name}", scrub(f.read_text(encoding="utf-8", errors="replace")))
             z.writestr("畫面上的紀錄.txt", scrub("\n".join(lines)))
             z.writestr("這次的設定.json", scrub(json.dumps(request, ensure_ascii=False, indent=1, default=str)))
-            z.writestr("說明.txt", scrub("\n".join([f"功能：{title}", f"時間：{now:%Y-%m-%d %H:%M:%S}", f"原因：{why}", *notes,
+            z.writestr("說明.txt", scrub("\n".join([f"功能：{title}", f"時間：{now:%Y-%m-%d %H:%M:%S}", f"原因：{why}", *facts(img, where), *notes,
                                                    "截圖已遮住 UID、頭像、稱號、暱稱（黑色方塊是遮住的地方，不是畫面壞掉）；文字已拿掉 API Key、UID、信箱、電腦名稱和個人路徑。"])))
         tmp.replace(out)
     finally:

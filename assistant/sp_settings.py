@@ -55,6 +55,7 @@ DEFAULTS = {
     "card_after": 10,                           # 幾秒後收起
     "hold_on": True,                            # 使用者動滑鼠或鍵盤時，先停手讓給他
     "hold_secs": 10,                            # 停手幾秒後繼續
+    "month_card": True,                         # 進遊戲跳出月卡的領取畫面時，先幫忙領（見 sp_card）
     "hold_seen": False,                         # 上面這件事的介紹看過了沒
     "floor_sync": False,                        # 咖啡工坊和紅藤秘弈的領獎下限用同一個數字
     "tips_seen": {},                            # 每一頁第一次的小提醒看過了沒：{"coffee": True}

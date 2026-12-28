@@ -1,6 +1,7 @@
 """總介面視窗：左邊選功能，右邊是那個功能的設定、開關與執行狀況。"""
 import copy
 import math
+import re
 import threading
 import time
 from datetime import datetime
@@ -14,6 +15,7 @@ import sp_chain
 import sp_help
 import sp_motion
 import sp_block
+import sp_card
 import sp_notify
 import sp_proc
 import sp_report
@@ -95,8 +97,11 @@ class Settings:
         after.valueChanged.connect(lambda v: a.remember("fade_after", int(v)))
         box.addWidget(Card(row("結果字自己消失", "跑完後，開關旁的「成功」「沒東西可領」和上方的最近結果，過一會自己收起；日誌裡都還找得到", after, fade),
                            row("跑完的提示自己收起", "右下角那張提示過幾秒就收起；停住、需要你處理的會留著", *self.timed("card", "跑完的提示自己收起", "card_after", sp_settings.CARD_MIN, sp_settings.CARD_MAX, 5))))
+        month = self.month = Switch(cfg["month_card"], "自動領取月卡")
+        month.toggled.connect(lambda on: a.remember("month_card", on))
         box.addWidget(Card(row("你動滑鼠時先暫停", "執行中你動了滑鼠或鍵盤，就先讓給你；停手幾秒後，重新看畫面再接著做", *self.timed("hold_on", "你動滑鼠時先暫停", "hold_secs", sp_settings.HOLD_MIN, sp_settings.HOLD_MAX, 1)),
-                           label("改了下次開始才生效。輔助閃避不會暫停。", "muted", True)))
+                           row("自動領取月卡", "有買月卡時，先幫你領今天的，再開始後面的功能；沒買就不會出現。和「每日領獎」的月卡是同一個開關", month),
+                           label("這兩項改了，下次開始才生效。輔助閃避不會用到。", "muted", True)))
         self.shortcut = Switch(sp_shortcut.exists(), "桌面捷徑")
         self.shortcut.toggled.connect(self.change_shortcut)
         self.shortcut_note = label("", "muted", True)
@@ -133,7 +138,7 @@ class Settings:
         n.valueChanged.connect(lambda v: a.remember(secs, int(v)))
         return n, s
 
-    RESET = ("theme", "ui_scale", "animate", "notify", "sound", "fade", "fade_after", "card", "card_after", "hold_on", "hold_secs")
+    RESET = ("theme", "ui_scale", "animate", "notify", "sound", "fade", "fade_after", "card", "card_after", "hold_on", "hold_secs", "month_card")
     before = None
 
     def values(self):
@@ -213,6 +218,7 @@ class Window(theme.Root):
         self.notifier = sp_notify.Notifier(self)
         self.notifier.clicked.connect(self.come_forward)
         self.notifier.dismissed.connect(self.dismiss)
+        self.notifier.folder.connect(self.show_reports)
         self.notifier.go.connect(lambda: self.job.go())
         self.notifier.stop.connect(self.request_stop)
         self.blocked = ""                              # 遊戲被擋住的說明
@@ -435,8 +441,19 @@ class Window(theme.Root):
     def remember(self, key, value):
         self.cfg[key] = value
         self.save()
+        if key == "month_card":
+            self.sync_card(value)
         if key in Settings.RESET:
             self.pages["settings"].show_reset()
+
+    def sync_card(self, on):
+        """月卡在兩頁都有開關，是同一個設定：改一邊，另一邊跟著變。"""
+        daily = self.pages["daily"]
+        for s in (daily.widgets.get("card"), getattr(self.pages["settings"], "month", None)):
+            if s is not None and s.isChecked() != on:
+                s.setChecked(on)
+        daily.show_reset()
+        self.pages["auto"].refresh()
 
     def remember_fold(self, key, on):
         self.cfg["unfolded"][key] = on
@@ -584,7 +601,8 @@ class Window(theme.Root):
 
     def launch(self, name, request):
         """真的開始跑；每個功能共用的設定在這裡一起帶過去。"""
-        self.job.start(name, {**copy.deepcopy(request), "hold": self.cfg["hold_secs"] if self.cfg["hold_on"] else 0})
+        self.job.start(name, {**copy.deepcopy(request), "hold": self.cfg["hold_secs"] if self.cfg["hold_on"] else 0,
+                              "month_card": self.cfg["month_card"]})
 
     # ---- 開始前的檢查：有問題才出現 ----
     def game_state(self):
@@ -721,6 +739,9 @@ class Window(theme.Root):
             if not self.chain:
                 self.block.stop()
         self.warmed(kind, data)
+        daily = self.pages["daily"]
+        if kind == "log" and (f is daily or self.chain and any(x is daily for x, _ in self.chain.jobs)):
+            daily.see_card(str(data))
         if self.chain:
             return self.chain.on_message(kind, data)
         if kind == "end":
@@ -786,7 +807,11 @@ class Window(theme.Root):
 
     def pack(self, f, why, began, asked, quiet=False):
         """在背景把問題紀錄存成一包。quiet：存好後只寫進紀錄，不跳提示（一鍵自動化途中）。"""
-        job = (f.title, why, f.logs, began, list(f.log), asked, self.shot or (None, True, ""))
+        shot = self.shot or (None, True, "")
+        step = re.match(r"停在「(.*?)」：", why)            # 前面加的「停在哪一步」裡可能也有月卡兩個字，不能算
+        if "月卡" not in why[step.end() if step else 0:] and sp_card.looks_like(shot[0]):
+            why = f"{why}\n{sp_card.LOOKS}"
+        job = (f.title, why, f.logs, began, list(f.log), asked, shot, step[1] if step else f.where())
         if quiet:
             self.quiet.append(f.key)
 
@@ -806,10 +831,10 @@ class Window(theme.Root):
         f.say(f"問題紀錄沒有存成功：{path}" if failed else f"問題紀錄已存好：{path}")
         if f.key in self.quiet:
             return self.quiet.remove(f.key)
-        self.tell(f, "停住了", f"{why}\n{sp_help.next_step(why, sp_help.UNSURE)}" + ("" if failed else "問題紀錄已存好。"), True)
+        self.tell(f, "停住了", f"{why}\n{sp_help.next_step(why, sp_help.UNSURE)}" + ("" if failed else "畫面和紀錄已存好，要傳給別人幫忙看，按「打開問題紀錄」。"), True, not failed)
 
-    def tell(self, f, what, text, urgent=False):
-        """記到「最近結果」，並跳出提示。"""
+    def tell(self, f, what, text, urgent=False, saved=False):
+        """記到「最近結果」，並跳出提示。saved：這次存了問題紀錄，提示上多一個打開它的按鈕。"""
         if self.closing:
             return
         text = sp_settings.mask(text)
@@ -817,7 +842,7 @@ class Window(theme.Root):
         if self.cfg["notify"] and f.wants("done" if what == "跑完了" else "stuck") and self.current in (None, f):          # 已經開始跑別的功能：不能蓋住遊戲畫面，只記下來
             self.told = f.key
             keep = 0 if urgent or not self.cfg["card"] else self.cfg["card_after"]
-            self.notifier.send(f"{f.title}：{what}", text, urgent, self.cfg["sound"], keep)
+            self.notifier.send(f"{f.title}：{what}", text, urgent, self.cfg["sound"], keep, saved)
 
     def note(self, f, what, text="", keep=True):
         """記到「最近結果」；keep：也寫進日誌。"""
@@ -837,6 +862,11 @@ class Window(theme.Root):
         """按了提示的 ✕：看過了，只收起來。"""
         self.notifier.clear()
         self.seen()
+
+    def show_reports(self):
+        """按了提示的「打開問題紀錄」：開資料夾，提示就算看過了。"""
+        self.dismiss()
+        open_reports()
 
     def come_forward(self):
         """點了提示：把輔助工具叫到最前面，停在那個功能的頁面。導覽或詢問開著時，等它收掉再換頁。"""

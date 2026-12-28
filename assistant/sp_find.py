@@ -4,6 +4,7 @@
 - 已經在要去的地方（店裡、牌局裡、門口）→ 直接接著做。
 - 大世界 → 交給各功能原本的自動前往。
 - 選單、背包、地圖這種右上角有金色 X 的整頁畫面 → 按 Esc 一層一層退，每次都確認畫面真的變了。
+- 月卡的領取畫面 → 點一下領取，回到大世界再接著做（見 sp_card）。
 - 確認視窗 → 只按「取消」或「返回」，永遠不按確定。
 - 戰鬥、劇情對話、載入中 → 只等，不按任何鍵，不跳過劇情。等太久就停下來說明。
 - 認不出來 → 先問 DeepSeek（個人資訊先塗黑），還是不確定就停。
@@ -16,6 +17,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+
+import sp_card
 
 MARKS = Path(__file__).resolve().parent / "marks"
 X_SCORE, FIGHT_SCORE, BACK_SCORE = 0.78, 0.75, 0.80      # 實際截圖量過：是的都在 0.82 以上，不是的最高 0.63、0.34、0.51
@@ -92,6 +95,8 @@ class Finder:
         """現在是哪一種畫面；認不出來回 None。順序有意義：視窗蓋在別的頁上面，先看視窗。"""
         if self.eyes.danger(img):
             return "dialog"
+        if sp_card.spot(self.game, img):
+            return "card"
         if self.marks.back(img):
             return "quit"
         if got := self.inside(img):
@@ -104,12 +109,16 @@ class Finder:
             return "page"
         return None
 
-    def look(self):
-        """連續兩張一樣才算，避免抓到換頁的瞬間。"""
+    def shot(self):
+        """等遊戲在最前面再截圖。"""
         while not self.game.ready():
             self.tell("等遊戲回到最前面")
             self.game.sleep(0.3)
-        a, img = self.kind(self.game.grab()), None
+        return self.game.grab()
+
+    def look(self):
+        """連續兩張一樣才算，避免抓到換頁的瞬間。"""
+        a, img = self.kind(self.shot()), None
         self.game.sleep(0.4)
         img = self.game.grab()
         b = self.kind(img)
@@ -146,37 +155,7 @@ class Finder:
 
     def tap(self, where):
         """按「取消」或「返回」。where(img) 找出它在哪裡；按下去之前再找一次，還在原位才按。"""
-        from daily_game import CURSOR_TOL, human_path, pick_point
-        import game as cgame
-        g = self.game
-        img = g.grab()
-        rect = where(img)
-        if rect is None or g.ratio_unsure:
-            return False
-        px, py = pick_point(rect, (0.0, 0.6))
-        left, top, rw, rh, view = g._place()
-        sx, sy = view.to_screen(px, py)
-        dest = left + sx, top + sy
-        g._guard()
-        for x, y, dt in human_path(g._cursor(), dest, random.uniform(*g.cfg["delay"]["mouse_move"]), (left, top, left + rw - 1, top + rh - 1)):
-            g._move(x, y)
-            g._step(dt)
-        g.pause("before_click")
-        g._floor()
-        now = where(g.grab())
-        if now is None or abs(now[0] - rect[0]) > 6 or abs(now[1] - rect[1]) > 6:
-            return False
-        cx, cy = g._cursor()
-        g._guard()
-        if abs(cx - dest[0]) > CURSOR_TOL or abs(cy - dest[1]) > CURSOR_TOL:
-            return False
-        cgame._send_mouse(0x0002)
-        try:
-            time.sleep(random.uniform(*g.cfg["delay"]["click_hold"]))
-        finally:
-            cgame._send_mouse(0x0004)
-        g.pause("after_click")
-        return True
+        return sp_card.tap(self.game, where)
 
     def cancel(self, img):
         hit = self.eyes.find(img, "danger_cancel", 0.75)
@@ -192,6 +171,13 @@ class Finder:
                 return now
             if now and now.startswith("no:"):
                 raise FindStop(now[3:])
+            if now == "card":
+                try:
+                    sp_card.take(self.game, self.shot, self.eyes, self.say, self.status)
+                except sp_card.CardStop as e:
+                    raise FindStop(str(e)) from None
+                since, hint = time.monotonic(), None
+                continue
             if now in ("dialog", "quit"):
                 if taps >= 4:
                     raise FindStop("視窗一直關不掉，沒有再按。請自己關掉後再按一次開始")

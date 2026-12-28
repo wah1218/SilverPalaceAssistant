@@ -167,15 +167,16 @@ class Popup(Note):
     """主螢幕右下角的提示。點任何地方都回到那個功能，按 ✕ 只收起來。"""
     clicked = Signal()
     dismissed = Signal()
-
+    folder = Signal()                                   # 打開問題紀錄的資料夾
     faded = Signal()                                    # 時間到，自己收起
 
-    def __init__(self, title, text, keep=0):
-        """keep：幾秒後自己收起，0 = 一直留著。滑鼠停在上面就先不算。"""
+    def __init__(self, title, text, keep=0, saved=False):
+        """keep：幾秒後自己收起，0 = 一直留著。滑鼠停在上面就先不算。saved：有存問題紀錄，多一個打開它的按鈕。"""
         super().__init__(420)
         self.left = float(keep)
         self.open = Button("打開輔助工具")
         self.open.clicked.connect(self.pick)
+        self.saved = Button("打開問題紀錄") if saved else None
         self.cross = Cross("收起這個提示", 32)
         self.cross.clicked.connect(self.dismissed)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -183,6 +184,9 @@ class Popup(Note):
         top.addWidget(label(title, "section", True), 1)
         top.addWidget(self.cross, 0, Qt.AlignmentFlag.AlignTop)
         last.addWidget(label("過一會自己收起" if keep else "", "muted"), 1)
+        if self.saved:
+            self.saved.clicked.connect(self.folder)
+            last.addWidget(self.saved)
         last.addWidget(self.open)
         self.put(Card(top, label(text, "label", True), last, spacing=6))
         if keep:
@@ -211,6 +215,7 @@ class Popup(Note):
 class Notifier(QObject):
     clicked = Signal()                                  # 要回到輔助工具
     dismissed = Signal()                                # 按了 ✕：看過了，只收起來
+    folder = Signal()                                   # 要打開問題紀錄的資料夾
     go = Signal()                                       # 「現在繼續」
     stop = Signal()                                     # 「停止」
 
@@ -264,12 +269,12 @@ class Notifier(QObject):
             self.tip.set(data)
             self.tip.show()
 
-    def send(self, title, text, urgent=False, sound=True, keep=0):
+    def send(self, title, text, urgent=False, sound=True, keep=0, saved=False):
         self.clear()
         self.uncover()
-        self.popup = Popup(title, text, keep)
+        self.popup = Popup(title, text, keep, saved)
         self.popup.faded.connect(self.clear)
-        for signal, then in ((self.popup.clicked, self.clicked), (self.popup.dismissed, self.dismissed)):
+        for signal, then in ((self.popup.clicked, self.clicked), (self.popup.dismissed, self.dismissed), (self.popup.folder, self.folder)):
             signal.connect(lambda then=then: self.after(then))
         self.popup.appear()
         if sound:

@@ -1,7 +1,8 @@
 """在另一個程序裡執行某個功能，直接呼叫該功能原本的程式。由總介面啟動，不要自己開。
 
 輸入（stdin）：第一行是 JSON 設定；之後收到 stop，或總介面關掉，就停止；收到 skip 就做到能安全離開的地方再結束；
-收到 go 就是使用者按了「現在繼續」。設定裡的 hold 是停手幾秒後繼續（0 = 不用），見 sp_touch。
+收到 go 就是使用者按了「現在繼續」。設定裡的 hold 是停手幾秒後繼續（0 = 不用），見 sp_touch；
+month_card 是要不要自動領月卡，見 sp_card。
 輸出（stdout）：一行一個 JSON：{"k": 種類, "d": 內容}。其他文字都走 stderr。
 F12 在這裡也會看，就算介面卡住也停得下來。
 
@@ -22,6 +23,7 @@ import traceback
 from datetime import datetime
 from pathlib import Path
 
+import sp_card
 import sp_find
 import sp_resume
 import sp_settings
@@ -30,7 +32,7 @@ import sp_touch
 VK_F12 = 0x7B
 NEED_ADMIN = "沒有系統管理員權限，遊戲收不到輸入。請用 Silver Palace Assistant.exe 開啟"
 EXPECTED = ("GameError", "NotReady", "NotForeground", "ValueError", "FileNotFoundError", "FlowStop", "TemplatesMissing",
-            "ConfigError", "WindowError", "FindStop", "Touched")
+            "ConfigError", "WindowError", "FindStop", "CardStop", "Touched")
 # 這些開頭的原因很清楚、不是程式出錯：只通知，不打包
 TELL = ("沒有系統管理員權限", "沒有勾選任何項目", "找不到遊戲視窗", "找到不只一個遊戲視窗", "空閒行程不到", "跳出「空閒行程補充」", "輔助閃避已經在", "遊戲視窗縮到最小", "遊戲一直不在最前面",
         "還在", "遊戲載入太久", "紅藤秘弈的牌局還沒打完", "咖啡工坊正在", "停在「結束經營」")
@@ -100,7 +102,7 @@ def coffee(req, stop, emit):
             import nav
             gate = watch_user(req, stop, emit, game.Game, daily_game.DailyGame)
             if gate.seconds:
-                sp_touch.shift(gate, bot, nav, sp_find)
+                sp_touch.shift(gate, bot, nav, sp_find, sp_card)
         b = bot.Bot(cfg, g, vision.Vision(cfg["match"]), ask.Asker(cfg["deepseek"], log), log, emit)
         real = b.stop_with
 
@@ -147,8 +149,9 @@ def daily(req, stop, emit):
         if not req["cfg"]["dry_run"]:
             import daily_game
             gate = watch_user(req, stop, emit, game.Game, daily_game.DailyGame)
+            sp_card.install(daily_flow.Runner, daily_flow.FlowStop)
             if gate.seconds:
-                sp_touch.shift(gate, daily_flow)
+                sp_touch.shift(gate, daily_flow, sp_card)
                 sp_resume.daily(gate, daily_flow.Runner, daily_game.DailyGame)
         result = daily_session.run_session(req["cfg"], stop, emit)
         if result is not None and result.stopped:
@@ -239,6 +242,15 @@ class ScarletWords:
         pass
 
 
+FIELDS = {"clues": "線索數", "mine": "我方分數", "target": "對方的目標分數", "round": "回合數", "plays": "剩下的出牌次數", "discards": "剩下的棄牌次數",
+          "count": "手牌張數", "deck": "牌堆張數", "owned": "知情者人數"}
+
+
+def plain_words(why):
+    """「讀不到 target「對方:150」」裡的英文代號，換成看得懂的名稱。"""
+    return re.sub(r"(?<![A-Za-z])(" + "|".join(FIELDS) + r")(?![A-Za-z])", lambda m: FIELDS[m[1]], why)
+
+
 def scarlet(req, stop, emit):
     import contextlib
     import ctypes
@@ -269,7 +281,7 @@ def scarlet(req, stop, emit):
     def waited(seconds):                                # 等遊戲回到最前面的時間不算逾時
         gate.paused += seconds
     sc_game.ScarletGame.waited = staticmethod(waited)
-    sp_touch.shift(gate, sc_nav, sc_play, sp_find)
+    sp_touch.shift(gate, sc_nav, sc_play, sp_find, sp_card)
     if gate.seconds:
         gate.signal = signal
     words = ScarletWords(emit)
@@ -288,7 +300,7 @@ def scarlet(req, stop, emit):
     elif kind == "設定有問題":
         refuse(emit, words.why)
     else:
-        refuse(emit, re.sub(r"^[A-Za-z]+：", "", why) or "紅藤秘弈沒有說明原因就停了")
+        refuse(emit, plain_words(re.sub(r"^[A-Za-z]+：", "", why)) or "紅藤秘弈沒有說明原因就停了")
 
 
 def home(req, stop, emit):
@@ -300,8 +312,9 @@ def home(req, stop, emit):
         import daily_flow
         import daily_game
         gate = watch_user(req, stop, emit, game.Game, daily_game.DailyGame)
+        sp_card.install(daily_flow.Runner, daily_flow.FlowStop)
         if gate.seconds:
-            sp_touch.shift(gate, daily_flow, sp_home)
+            sp_touch.shift(gate, daily_flow, sp_home, sp_card)
         sp_home.run(req, stop, emit, gate)
     except Exception as e:
         report(e, lambda m: emit("log", m), emit)
@@ -379,6 +392,7 @@ def main():
             return 1
         run, folder = FEATURES[name]
         req = json.loads(first)
+        sp_card.ON = bool(req.get("month_card", True))
         os.chdir(folder)
         import game
         game.enable_dpi_awareness()
