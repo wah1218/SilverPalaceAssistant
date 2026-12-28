@@ -64,6 +64,10 @@ class Feature:
         """常用設定的卡片。"""
         return []
 
+    def more_options(self):
+        """「詳細設定」最前面的項目，每一個用 self.part() 包起來。"""
+        return []
+
     def status_rows(self):
         """執行狀況裡，紀錄上面的內容。"""
         return []
@@ -257,7 +261,7 @@ class Feature:
                 box.addWidget(card)
         box.addWidget(self._status_card())
         if self.cfg is not None:
-            parts = [self.group_card(*g) for g in self.groups] + self.extra_cards()
+            parts = self.more_options() + [self.group_card(*g) for g in self.groups] + self.extra_cards()
             if self.one_details:
                 f, inside, v = self.fold("details", "詳細設定")
                 v.setSpacing(px(4))

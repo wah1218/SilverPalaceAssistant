@@ -17,6 +17,8 @@ from .base import Feature, values_row
 
 ACTS = re.compile(r"目前在：(?!大世界)|按|切到|第 \d+/")      # 紀錄出現這些，就是已經開始操作了
 
+BUSY = "電腦很忙時優先執行"
+
 
 class Coffee(Feature):
     key, title, icon = "coffee", "咖啡工坊", "\uEC32"
@@ -55,6 +57,30 @@ class Coffee(Feature):
                      row("自己走到咖啡工坊", "不在咖啡機前時，從大世界自己走過去", walk),
                      row("模擬模式", "只說明會做什麼，不操作", dry))]
 
+    def more_options(self):
+        busy = self.widgets["busy"] = Switch(self.cfg["busy_first"], BUSY)
+        busy.toggled.connect(self.turn_busy)
+        self.demo = Button("看示範", width=90)
+        self.demo.setAccessibleName(f"看「{BUSY}」的示範")
+        self.demo.clicked.connect(self.show_demo)
+        self.locked.append(busy)
+        return [self.part(row(BUSY, "電腦同時開很多軟體、咖啡做得很慢時再開。工具會先搶到 CPU，遊戲和其他軟體可能偶爾卡一下", self.demo, busy))]
+
+    def turn_busy(self, on):
+        self.change("busy_first", on)
+        if on and not self.app.cfg["tips_seen"].get("busy"):      # 第一次打開：自動播一次
+            self.show_demo()
+
+    def show_demo(self):
+        """執行中不開，免得蓋住停止鈕；那時沒看到的，下次打開開關再播。"""
+        import sp_guide                                 # 它會引用功能清單，不能在最上面載入
+        up = self.app.updater
+        if self.app.current or up.sheet or self.app.welcome:
+            return
+        self.app.remember("tips_seen", {**self.app.cfg["tips_seen"], "busy": True})
+        up.show(label(BUSY, "state"), label("只在做咖啡的時候有效，做完或停止就會恢復。平常不慢就不用開。", wrap=True), sp_guide.Busy(),
+                buttons=(up.button("知道了", up.close, True),))
+
     def after_change(self, values):
         if "rechallenge_min" in values:
             sp_floor.push(self)
@@ -74,6 +100,8 @@ class Coffee(Feature):
     def refresh(self):
         super().refresh()
         sp_floor.show(self)
+        if self.cfg is not None and hasattr(self, "demo"):
+            self.demo.setEnabled(self.app.current is None)
         if self.cfg is not None and hasattr(self, "round_parts"):
             for w in self.round_parts:
                 w.setEnabled(self.app.current is not self and not self.cfg["until_low"])
