@@ -520,6 +520,188 @@ class Sort(Stage):
         yield 500
 
 
+class Queue(QWidget):
+    """排隊用 CPU 的軟體，咖啡是其中一個。右邊那格是正在處理的。"""
+    COFFEE = "咖啡"
+    ALL = ("網頁", "影片", "聊天", "下載", COFFEE)
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(px(76))
+        self.begin()
+
+    def begin(self):
+        self.now, self.line, self.first = self.ALL[0], list(self.ALL[1:]), False
+        self.old = self.new = self.spots()
+        self.step(1.0)
+
+    def spots(self):
+        """每一個排在第幾格；-1 是正在處理。"""
+        return {self.now: -1, **{n: i for i, n in enumerate(self.line)}}
+
+    def turn(self):
+        """處理完一個，換下一個。回傳剛做完的是不是咖啡。"""
+        self.old, done = self.new, self.now
+        self.now = self.line.pop(0)
+        self.line.insert(0, done) if self.first and done == self.COFFEE else self.line.append(done)
+        self.new = self.spots()
+        return done == self.COFFEE
+
+    def jump(self):
+        """咖啡排到最前面。"""
+        self.old, self.first = self.new, True
+        if self.COFFEE in self.line:
+            self.line.remove(self.COFFEE)
+            self.line.insert(0, self.COFFEE)
+        self.new = self.spots()
+
+    def step(self, t):
+        self.t = t
+        self.update()
+
+    def paintEvent(self, _):
+        p, r = theme.painter(self), theme.area(self)
+        gap = 10
+        w = (r.width() - 6 * gap - 4) / 5
+        cpu = QRectF(r.right() - w - 2 * gap, 0, w + 2 * gap, 74)
+        theme.well(p, cpu, theme.R_WELL, theme.T["page"][1])
+        p.setPen(theme.q(theme.T["muted"]))
+        theme.draw_text(p, QRectF(cpu.x(), 3, cpu.width(), 20), "CPU")
+        for name in self.ALL:                             # 咖啡最後畫，插隊時在最上面
+            a, b = self.old[name], self.new[name]
+            back = a == -1 and b != -1                    # 做完的回去重新排隊：直接在新位置淡入
+            at = b if back else a + (b - a) * self.t
+            x = cpu.x() + gap - (at + 1) * (w + gap) - (gap if at > -1 else 0) * min(1.0, at + 1)
+            p.setOpacity(self.t if back else 1.0)
+            mine = name == self.COFFEE
+            box = QRectF(x, 26, w, 38)
+            theme.raised(p, box, theme.R_WELL, theme.T["primary" if mine else "raised"], theme.T["primary_shine" if mine else "shine"], (1, 2, 4))
+            p.setPen(theme.q(theme.T["on_primary" if mine else "title"]))
+            theme.draw_text(p, box, name)
+
+
+class Screen(QWidget):
+    """縮小的遊戲畫面：一個小點走過去，卡住時會停一下。"""
+
+    def __init__(self):
+        super().__init__()
+        self.at, self.stuck = 0.0, False
+        self.setFixedHeight(px(62))
+        self.setMinimumWidth(px(90))
+        self.setMaximumWidth(px(190))
+
+    def step(self, v):
+        self.at = v
+        self.update()
+
+    def stop(self, on):
+        self.stuck = on
+        self.update()
+
+    def paintEvent(self, _):
+        p, r = theme.painter(self), theme.area(self)
+        theme.well(p, r, theme.R_WELL, theme.T["page"][1])
+        p.setPen(theme.q(theme.T["amber" if self.stuck else "muted"]))
+        theme.draw_text(p, QRectF(0, 6, r.width(), 24), "畫面卡一下" if self.stuck else "遊戲畫面")
+        p.setPen(QPen(theme.q(theme.T["edge"]), 2))
+        p.drawLine(QPointF(20, 44), QPointF(r.width() - 20, 44))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(theme.q(theme.T["amber" if self.stuck else "title"]))
+        p.drawEllipse(QPointF(20 + (r.width() - 40) * self.at, 44), 6, 6)
+
+
+class Busy(Stage):
+    says = "示範：很多軟體排隊用 CPU，咖啡在後面等；點開「詳細設定」，打開第一個開關後咖啡先處理，做得比較快，但遊戲和其他軟體可能偶爾卡一下"
+    high = 316
+
+    def build(self):
+        self.fold, self.inside = Fold("詳細設定", False), QWidget()
+        self.on, self.word = Switch(False, "電腦很忙時優先執行"), label("", "label", True)
+        self.queue, self.screen, self.count = Queue(), Screen(), label("", "value")
+        self.word.setMinimumHeight(px(22))
+        below = QHBoxLayout()
+        below.setSpacing(px(18))
+        below.addWidget(self.screen, 3)
+        below.addWidget(self.count, 2)
+        box = QVBoxLayout(self.room)
+        box.setContentsMargins(px(22), px(14), px(22), px(14))
+        box.setSpacing(px(12))
+        inner = QHBoxLayout(self.inside)
+        inner.setContentsMargins(px(22), 0, 0, 0)          # 和真正的「詳細設定」一樣縮排
+        inner.addLayout(row("電腦很忙時優先執行", "", self.on))
+        box.addWidget(self.fold)
+        box.addWidget(self.inside)
+        box.addWidget(self.word)
+        box.addWidget(self.queue)
+        box.addLayout(below)
+        box.addStretch(1)
+
+    def opened(self, on):
+        self.fold.setChecked(on)
+        self.inside.setVisible(on)
+        if on:
+            self.word.setText("開關在咖啡工坊的「詳細設定」裡，第一個就是")
+
+    def start(self):
+        self.opened(False)
+        self.on.setChecked(False)
+        self.word.setText("很多軟體搶著用 CPU，咖啡排在後面等")
+        self.queue.begin()
+        self.screen.stop(False)
+        self.screen.step(0.0)
+        self.cups = 0
+        self.count.setText("做好 0 杯")
+
+    def serve(self, ms):
+        if self.queue.turn():
+            self.cups += 1
+            self.count.setText(f"做好 {self.cups} 杯")
+        self.run(ms, 0.0, 1.0, self.queue.step)
+        yield ms + 90
+
+    def turn_on(self):
+        self.on.setChecked(True)
+        self.word.setText("打開後，咖啡先處理，不用一直等")
+        self.queue.jump()
+        self.run(380, 0.0, 1.0, self.queue.step)
+
+    def script(self):
+        yield 300
+        for _ in range(5):
+            yield from self.serve(380)
+        yield from self.go(self.fold, QPoint(px(60), self.fold.height() // 2))
+        yield from self.click(self.fold, lambda: self.opened(True))
+        yield 900                                         # 讓人看完這句，記得開關在哪
+        yield from self.go(self.on)
+        yield from self.click(self.on, self.turn_on)
+        yield 300
+        for _ in range(7):
+            yield from self.serve(240)
+        self.word.setText("代價是遊戲和其他軟體可能偶爾卡一下")
+        self.run(700, 0.0, .45, self.screen.step)
+        yield 700
+        self.screen.stop(True)
+        yield 650
+        self.screen.stop(False)
+        self.run(420, .45, .8, self.screen.step)
+        yield 420
+        self.screen.stop(True)                            # 停在這裡：不播動畫的人也看得到代價
+        yield 700
+
+    # 視窗縮到最小時停下來，叫回來再從頭播；已經演完的就不重播
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        if e.spontaneous() and self.steps is not None:
+            self.halt()
+            self.cut = True
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if e.spontaneous() and getattr(self, "cut", False):
+            self.cut = False
+            self.play()
+
+
 class Steps(QWidget):
     """走到第幾頁的小點。"""
 
