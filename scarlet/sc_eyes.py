@@ -17,7 +17,6 @@ from daily_vision import Eyes, Hit, load_labels, read_image  # noqa: E402,F401
 TEMPLATES, LABELS = HERE / "templates", HERE / "labels.yaml"
 BORROW = ("world", "page_menu", "menu_city", "page_city", *daily_vision.DIALOG)
 PAGES = ("page_menu", "page_city", "page_affairs", "page_map", "page_rivals", "page_stages", "world")
-WORLD_SCORE = 0.65      # 背景很亮時聊天圖示只有約 0.74；不是大世界的畫面實測最高約 0.4
 LOST = re.compile("失敗|[競兢].?敗")
 WON = re.compile("成功|[競兢].{0,2}功")
 MATCH = {"score": 0.82, "ask_score": 0.70, "color_dist": 20.0}
@@ -80,8 +79,7 @@ class ScarletEyes(Eyes):
         for p in PAGES[:-1]:
             if self.normal(img, p):
                 return p
-        hit = self.find(img, "world", WORLD_SCORE)
-        return "world" if hit and self.ratio(img, hit) >= daily_vision.DIM_MIN else None
+        return "world" if self.normal(img, "world") else None
 
     def near(self, img, name, rect, pad=16):
         """滑鼠移上去後按鈕會放大、移動一點：在原位附近用幾種大小再找一次，找不到回 None。"""

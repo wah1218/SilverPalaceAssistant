@@ -31,6 +31,7 @@ from sc_game import ScarletGame
 from sc_hand import RUN, VERSION, write
 from sc_nav import RIVALS, ROMAN, AllDone, Locked, Nav, finished
 from sc_ocr import Ocr, OcrError, fraction
+from vision import Vision
 
 DEFAULTS = {"games": 1, "floor": 20, "stop_low": True, "claim": True, "shares": 0, "roam": True, "lose_stop": 3, "difficulty": 0, "rival": "紅薔薇", "mark_seals": False, "net": True, "endless": False,
             "plan": "", "fresh": False}      # plan：照順序打「對手:難度:局數,……」；fresh：還沒打過的先打。都沒設就只看 rival、difficulty
@@ -87,16 +88,27 @@ def settings(args=(), path=HERE / "config.yaml"):
     return cfg
 
 
+def idle_now(img, ocr):
+    """這一張圖的空閒行程，看不清楚回 None。
+    先數斜線左邊有幾位數，位數不對的不採用：三位數比較寬，固定範圍會切掉最前面，132 讀成 32。"""
+    box = Vision.find_stamina(img)
+    count = Vision.stamina_digits(img[box[1]:box[3], box[0]:box[2]]) if box else None
+    boxes, same = [*IDLE, *([box] if box else [])], None
+    for zoom in (3.0, 4.0, 2.0):
+        got = [f[0] if f and f[1] == 300 else None for f in (fraction(t) for t in ocr.rows(img, boxes, zoom))]
+        ok = {n for n in got if n is not None and (count is None or len(str(n)) == count)}
+        if len(ok) == 1:
+            return ok.pop()
+        if same is None and got[0] is not None and got[0] == got[1]:
+            same = got[0]                                     # 寬窄兩個範圍讀到一樣：沒有被切到
+    return same
+
+
 def read_idle(g, ocr, tries=8):
     """選對手頁的空閒行程，連續兩次一樣才採用。"""
     last = None
     for _ in range(tries):
-        img, now = g.grab(), None
-        for zoom in (3.0, 4.0, 2.0):
-            got = [f for f in map(fraction, ocr.rows(img, list(IDLE), zoom)) if f and f[1] == 300]
-            if got and len({f[0] for f in got}) == 1:
-                now = got[0][0]
-                break
+        now = idle_now(g.grab(), ocr)
         if now is not None and now == last:
             return now
         last = now
