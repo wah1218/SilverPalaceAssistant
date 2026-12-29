@@ -30,6 +30,7 @@ STEP_NAME = {"step1": "Step1 咖啡豆＆杯型", "step2": "Step2 配料選擇",
 SETTLE = ("settle", "settle_tap", "reward", "reward_done")
 REREAD = 0.8        # 圖示認不出時，先重看畫面這麼多秒（常是背景剛好像咖啡豆，格子對歪了），還是認不出才問 DeepSeek
 REFILL_MSG = "跳出「空閒行程補充」視窗。程式什麼都沒按，請自己處理"
+LOCKED_MSG = "「繁忙時段營業」還沒解鎖。請先在「日常營業」過關解鎖，再按開始"
 
 
 def plan_clicks(wanted, panel):
@@ -427,10 +428,14 @@ class Bot:
         if sc.kind == "lobby_other":
             if not sc.tab:
                 return self.stop_with("找不到「繁忙時段營業」分頁，沒有開始", img)
+            if self.eyes.busy_locked(img):
+                return self.stop_with(LOCKED_MSG, img, "locked")
             self.log("切到「繁忙時段營業」")
             self.game.click(sc.tab, "tab")
             img, sc, ok = self.wait(lambda s: s.kind == "lobby", 4)
             if not ok:
+                if self.eyes.busy_locked(img):
+                    return self.stop_with(LOCKED_MSG, img, "locked")
                 return self.stop_with("切換分頁後沒看到「繁忙時段營業」的開始按鈕", img)
         self.log("按「開始製作」")
         self.game.click(sc.start, "start")

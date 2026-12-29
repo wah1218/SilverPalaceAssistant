@@ -53,6 +53,37 @@ def content_box(frame):
     return (x, y, cw, ch) if black else None
 
 
+# 地板很亮時，左下角半透明的聊天圖示會被洗白（像似度掉到 0.5），改看三個不透明的小圖示：
+# 小地圖旁的 H、J，和左下角 Enter 鍵的裡面。三個都要清楚、亮度也正常；被選單、視窗蓋住或變暗就不會過
+HUD = (("nav_map_h", None, 300, 25, 370, 85), ("nav_map_j", None, 60, 170, 125, 230), ("nav_world", (54, 5, 112, 27), 0, -100, 300, -5))
+HUD_SCORE, HUD_LIGHT = 0.85, (0.75, 1.25)
+_hud = {}
+
+
+def hud(img):
+    """大世界的三個小圖示：[(像似度, 亮度比例, 位置)]，順序是 H、J、Enter 鍵。每日、咖啡、紅藤、一鍵自動化共用。"""
+    out = []
+    for name, cut, x0, y0, x1, y1 in HUD:
+        if name not in _hud:
+            t = read_image(TEMPLATES / f"{name}.png")
+            _hud[name] = t[cut[1]:cut[3], cut[0]:cut[2]] if cut else t
+        t, h = _hud[name], img.shape[0]
+        y0, y1 = (y + h if y < 0 else y for y in (y0, y1))
+        area = img[max(0, y0):max(0, y1), x0:x1]
+        if area.shape[0] < t.shape[0] or area.shape[1] < t.shape[1]:
+            out.append((0.0, 0.0, (x0, max(0, y0), t.shape[1], t.shape[0])))
+            continue
+        _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(area, t, cv2.TM_CCOEFF_NORMED))
+        spot = area[y:y + t.shape[0], x:x + t.shape[1]]
+        out.append((float(score), float(spot.mean() / t.mean()), (x0 + x, y0 + y, t.shape[1], t.shape[0])))
+    return out
+
+
+def hud_clear(img):
+    """三個小圖示都清楚而且亮度正常。只說「沒被蓋住」，有沒有別的頁面或視窗由呼叫的人再確認。"""
+    return all(s >= HUD_SCORE and HUD_LIGHT[0] <= light <= HUD_LIGHT[1] for s, light, _ in hud(img))
+
+
 def is_16_9(w, h):
     return abs(w / h - W / H) <= 0.03
 
@@ -292,6 +323,18 @@ class Vision:
         if ts is not None:
             return Screen("ingame", timer=ts, label=label)
         return Screen("unknown")
+
+    def busy_locked(self, img):
+        """在「繁忙時段營業」分頁，但按鈕是紅底的「需要過關經典模式」：還沒解鎖。"""
+        thr = self.cfg["screen_score"]
+        if (self.find(img, "lobby_title", (70, 30, 260, 100))[0] < thr or self.find(img, "lobby_tab_busy", (300, 90, 560, 160))[0] < thr
+                or self.find(img, "lobby_start", (1440, 890, 1860, 990), (1.0, 0.97, 1.03))[0] >= thr):
+            return False
+        for x0, x1 in ((1465, 1545), (1775, 1825)):              # 按鈕文字左右兩邊的底色
+            hue, sat, val = cv2.split(cv2.cvtColor(img[924:956, x0:x1], cv2.COLOR_BGR2HSV))
+            if float((((hue < 8) | (hue > 172)) & (sat > 90) & (val > 60)).mean()) < 0.8:
+                return False
+        return True
 
     # 挑版面時比對的範本和範圍：大部分畫面至少會有一個
     LAYOUT_PROBES = (("lobby_title", (70, 30, 260, 100)), ("lobby_start", (1440, 890, 1860, 990)),

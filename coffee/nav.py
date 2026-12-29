@@ -7,6 +7,8 @@ Esc 選單 -> 城中動向 -> 萬能事務 -> 咖啡工坊 -> 快速移動 -> �
 import random
 import time
 
+import vision
+
 # 範本 -> 搜尋範圍（1920x1080 座標）
 ROIS = {
     "nav_world": (0, 980, 300, 1075),
@@ -50,7 +52,7 @@ class Nav:
                 return page
         if self.score(img, "nav_world")[0] >= 0.65 and all(self.score(img, n)[0] >= 0.7 for n in ("nav_map_h", "nav_map_j")):
             return "world"
-        return None
+        return "world" if vision.hud_clear(img) and not self.eyes.f_prompt(img) and self.eyes.classify(img, False).kind == "unknown" else None
 
     def near(self, img):
         """已經不用走：看得到 F 提示，或已經在咖啡工坊的畫面裡。"""
