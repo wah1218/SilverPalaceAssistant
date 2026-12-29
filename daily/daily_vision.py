@@ -11,7 +11,7 @@ import numpy as np
 import yaml
 
 import daily_settings
-from vision import W, H, normalize, read_image  # noqa: F401  （咖啡的 vision）
+from vision import W, H, hud, hud_clear, normalize, read_image  # noqa: F401  （咖啡的 vision）
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "templates"
@@ -603,7 +603,18 @@ class Eyes:
     def normal(self, img, name):
         """標記在、而且亮度正常（沒被蓋住或壓暗）才回傳 Hit。"""
         hit = self.find(img, name, min(self.cfg["score"], WORLD_SCORE) if name == "world" else self.cfg["score"])
-        return hit if hit is not None and self.ratio(img, hit) >= DIM_MIN else None
+        if hit is not None and self.ratio(img, hit) >= DIM_MIN:
+            return hit
+        return self.bright_world(img) if name == "world" else None
+
+    def bright_world(self, img):
+        """地板太亮、聊天圖示被洗白時的大世界：H、J、Enter 鍵都清楚，而且沒有任何頁面標記或視窗。不是就回 None。"""
+        if not hud_clear(img) or self.dialog(img) or self.danger(img):
+            return None
+        if any(self.find(img, n, self.cfg["score"]) for n in self.names() if n.startswith(("page_", "popup_"))):
+            return None
+        score, _, (x, y, _, _) = hud(img)[2]
+        return Hit("world", (max(0, x - 54), max(0, y - 5), 118, 34), score, True)
 
 
 def overlaps(a, b, margin=2):

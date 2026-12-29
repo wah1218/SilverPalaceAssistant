@@ -210,7 +210,7 @@ class DailyGame(Game):
         names.sort(key=lambda n: n != self._daily_mark)
         total = 0.0
         for n in names:
-            hit = self.eyes.find(img, n, self.eyes.cfg["score"])
+            hit = self.eyes.find(img, n, self.eyes.cfg["score"]) or (self.eyes.normal(img, n) if n == "world" else None)
             if hit is not None:
                 total, self._daily_mark = total + hit.score, n
                 if first:

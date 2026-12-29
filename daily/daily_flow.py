@@ -19,7 +19,7 @@ import daily_odd
 import daily_read
 import daily_vision
 from game import Stopped
-from daily_vision import CLICKABLE, ENTRY, DailyError, DangerScreen, MouseMoved, crop_hit, DOTS, with_confirm
+from daily_vision import CLICKABLE, ENTRY, DailyError, DangerScreen, MouseMoved, crop_hit, DOTS, hud, with_confirm
 
 # 狀態只是分類，給人看的是 note 那一句白話。UNSURE＝進了頁面、回頭再看一次還是看不出來：不算失敗，也不算領到，請使用者自己看。
 # FAIL＝真的出錯、沒進到頁面。MISSING（缺圖片範本，沒辦法做）也是失敗；SKIPPED 只有輔助工具的「跳過」、一輪內重複執行、PRESS_USE 關閉時才會用到。
@@ -467,6 +467,8 @@ class Runner:
                     self.snap("unknown_screen", img)
                     mark = self.eyes.find(img, "world", 0.0)
                     self.say(f"大世界標記：像似度 {mark.score:.2f}、亮度 {self.eyes.ratio(img, mark):.2f}" if mark else "大世界標記：完全沒看到")
+                    if hasattr(img, "shape"):
+                        self.say("小地圖與 Enter 鍵：" + "、".join(f"{n} {s:.2f}／亮度 {b:.2f}" for n, (s, b, _) in zip(("H", "J", "Enter"), hud(img))))
                     ratio = getattr(self.game, "ratio_unsure", None)
                     raise FlowStop((f"{ratio}。" if ratio else "") + "看到認不得的畫面（或頁面被蓋住、變暗），沒有按任何鍵。請自己回到主畫面或接手")
                 self.nap()
